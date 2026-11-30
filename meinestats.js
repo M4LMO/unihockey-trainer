@@ -6,7 +6,7 @@
 //  Ansichten (Hash):
 //    #/meinestats              Übersicht (Karriere-Total)
 //    #/meinestats/spiele       Spiele pro Saison/Team (erfassen, ändern)
-//    #/meinestats/auswertung   Bilanzen, Gegner, Hallen, Ligen
+//    #/meinestats/analysen     Karte, Goalie, Rekorde, Saisons, Meilensteine, Duell, Kalender, Fan
 //    #/meinestats/verwaltung   Vereine, Hallen, Papierkorb
 // ============================================================
 import { sb } from './supabase.js';
@@ -15,10 +15,10 @@ import { ladeIch, sperrGrund } from './kontext.js';
 import * as M from './meinestats-logik.js';
 import * as K from './meinestats-karte.js';
 
-const TABS = { uebersicht: 'Übersicht', spiele: 'Spiele', auswertung: 'Auswertung', analysen: 'Analysen', verwaltung: '⚙️' };
+const TABS = { uebersicht: 'Übersicht', spiele: 'Spiele', analysen: 'Analysen', verwaltung: '⚙️' };
 const TABELLEN = ['ms_vereine', 'ms_hallen', 'ms_abschnitte', 'ms_spiele', 'ms_tabellen'];   // ms_werdegang separat (darf fehlen)
 const SPEICHER = 'tt-meinestats';
-const AN = { karte: '🗺️ Karte', goalie: '🥅 Goalie', rekorde: '🏆 Rekorde', saisons: '📈 Saisons', meilen: '🏅 Meilensteine', duell: '⚔️ Duell', kalender: '🗓️ Kalender' };
+const AN = { karte: '🗺️ Karte', goalie: '🥅 Goalie', rekorde: '🏆 Rekorde', saisons: '📈 Saisons', meilen: '🏅 Meilensteine', duell: '⚔️ Duell', kalender: '🗓️ Kalender', fan: '👀 Fan' };
 // Spalten der Rangtabelle (Editor)
 const SPALTEN = [['rang', '#'], ['sp', 'Sp'], ['s', 'S'], ['u', 'U'], ['snv', 'SnV'], ['nnv', 'NnV'], ['n', 'N'], ['tore', 'T'], ['gegentore', 'GT'], ['punkte', 'P']];
 const plural = (n, ein, mehr) => `${n} ${n === 1 ? ein : mehr}`;
@@ -57,7 +57,7 @@ export async function mount(root) {
   const ro = !!ich.nurLesen;
 
   const teile = location.hash.replace(/^#\/?/, '').split('/');
-  let tab = TABS[teile[1]] ? teile[1] : 'uebersicht';
+  let tab = TABS[teile[1]] ? teile[1] : teile[1] === 'auswertung' ? 'analysen' : 'uebersicht';   // «Auswertung» gibt es nicht mehr
   const E = getEinst();
   let bereich = M.BEREICHE[E.bereich] ? E.bereich : 'trainer';
   let anTab = AN[E.anTab] ? E.anTab : 'karte';   // Unter-Tab in «Analysen»          // Tab Spiele
@@ -192,7 +192,6 @@ export async function mount(root) {
     karteWeg();
     if (tab === 'uebersicht') tabUebersicht(ziel);
     else if (tab === 'spiele') tabSpiele(ziel);
-    else if (tab === 'auswertung') tabAuswertung(ziel);
     else if (tab === 'analysen') tabAnalysen(ziel);
     else tabVerwaltung(ziel);
   }
@@ -664,154 +663,6 @@ export async function mount(root) {
 
   }
 
-  function tabAuswertung(ziel) {
-    const R = filterLeiste(ziel, () => tabAuswertung(ziel));
-    if (!R) return;
-    const { aw, spiele, eigene, fan, abschnitte, aIds, mitEigenen, mitFan } = R;
-    let html = '';
-    // ---- Bilanz pro Saison/Team ----
-    if (mitEigenen && eigene.length) {
-      const zeilen = M.sortiereAbschnitte(abschnitte.filter(a => a.bereich !== 'fan' && aIds.has(a.id)))
-        .map(a => ({ a, b: M.bilanz(eigene.filter(s => s.abschnitt_id === a.id)), r: M.schlussrang(D.TB, a.id) }))
-        .filter(z => z.b.sp || z.b.offen);
-      const tot = M.bilanz(eigene);
-      html += `
-        <section class="ms-karte">
-          <h3 class="gruppe">Bilanz pro Saison/Team</h3>
-          <div class="ms-kpis klein">
-            ${kpi(tot.sp, 'Spiele')}${kpi(`${tot.s}-${tot.u}-${tot.n}`, 'S-U-N')}${kpi(`${tot.quote}%`, 'Siegquote')}
-            ${kpi(`${tot.t}:${tot.gt}`, 'Tore')}${kpi(M.zahl1(tot.schnittGT), 'Ø Gegentore')}
-          </div>
-          <div class="ms-scroll"><table class="ms-tab">
-            <thead><tr><th class="l">Saison / Team</th><th>Sp</th><th>S</th><th>U</th><th>N</th><th>Tore</th><th>Ø GT</th><th>Rang</th></tr></thead>
-            <tbody>${zeilen.map(({ a, b, r }) => `<tr>
-              <td class="l">${M.BEREICHE[a.bereich].icon} <b>${esc(M.saisonName(a.saison))}</b> ${esc(abschnittTitel(a))}${a.kategorie && a.kategorie !== 'Meisterschaft' ? ` <small>${esc(a.kategorie)}</small>` : ''}</td>
-              <td>${b.sp}</td><td>${b.s}${b.snv ? `<small>(${b.snv})</small>` : ''}</td><td>${b.u}</td><td>${b.n}${b.nnv ? `<small>(${b.nnv})</small>` : ''}</td>
-              <td>${b.t}:${b.gt}</td><td>${b.sp ? M.zahl1(b.schnittGT) : ''}</td><td>${r.map(x => `${x.rang}/${x.von}`).join(' ')}</td>
-            </tr>`).join('')}</tbody>
-          </table></div>
-          <p class="muted klein">(x) = davon nach Verlängerung/Penaltys. Rang aus der erfassten Rangtabelle.</p>
-        </section>`;
-    }
-    // ---- Gegner-Bilanz ----
-    if (mitEigenen && eigene.length) {
-      html += `
-        <section class="ms-karte">
-          <h3 class="gruppe">Gegner-Bilanz <span class="ms-g-anz"></span></h3>
-          <div class="ms-filter">
-            <input class="ms-g-suche" type="search" placeholder="Gegner suchen …" value="${esc(F.suche)}" autocomplete="off">
-            <select class="ms-g-sort" aria-label="Sortieren">
-              <option value="anzahl" ${F.sort === 'anzahl' ? 'selected' : ''}>Meiste Spiele</option>
-              <option value="quote" ${F.sort === 'quote' ? 'selected' : ''}>Beste Bilanz</option>
-              <option value="schlecht" ${F.sort === 'schlecht' ? 'selected' : ''}>Schlechteste Bilanz</option>
-              <option value="name" ${F.sort === 'name' ? 'selected' : ''}>A–Z</option>
-            </select>
-          </div>
-          ${D.V.some(v => v.nachfolger_id) ? `<label class="ms-check klein"><input type="checkbox" class="ms-g-fusion" ${F.fusion ? 'checked' : ''}> Fusionen zusammenfassen (unter dem heutigen Verein)</label>` : ''}
-          <ul class="ms-gegner"></ul>
-        </section>`;
-    }
-    // ---- Fan: Teams + Ligen ----
-    if (mitFan && fan.length) {
-      const teams = M.zaehle(fan.flatMap(s => [s.heim_id, s.gast_id]), x => x).slice(0, 15);
-      const ligen = M.zaehle(fan, s => s.liga);
-      const live = fan.filter(s => s.livestream).length;
-      html += `
-        <section class="ms-karte">
-          <h3 class="gruppe">👀 Fan: ${plural(fan.length, 'Spiel', 'Spiele')}</h3>
-          <div class="ms-kpis klein">${kpi(fan.length - live, 'in der Halle')}${kpi(live, '📺 Livestream')}${kpi(ligen.length, 'Ligen')}</div>
-          <div class="ms-zwei">
-            <div><h4>Ligen / Wettbewerbe</h4>${balkenListe(ligen.map(x => ({ t: x.key, n: x.n })))}</div>
-            <div><h4>Am meisten gesehen</h4>${balkenListe(teams.map(x => ({ t: vName(x.key), n: x.n })))}</div>
-          </div>
-        </section>`;
-    }
-    // ---- Hallen & Orte (antippen → alle Spiele dort) ----
-    const mitOrt = spiele.filter(s => s.halle_id || s.livestream);
-    if (mitOrt.length) {
-      html += `
-        <section class="ms-karte">
-          <h3 class="gruppe">Hallen & Orte <span class="ms-h-anz"></span></h3>
-          <div class="ms-filter">
-            <div class="seg ms-ho">${[['halle', 'Hallen'], ['ort', 'Orte']].map(([k, t]) => `<button data-ho="${k}" class="${F.ho === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-            <input class="ms-h-suche" type="search" placeholder="Halle oder Ort suchen …" value="${esc(F.hSuche)}" autocomplete="off">
-          </div>
-          <ul class="ms-gegner ms-hl"></ul>
-          <p class="muted klein">Antippen zeigt alle Spiele dort. Bilanz nur aus eigenen Spielen (Trainer/Spieler).</p>
-        </section>`;
-    }
-    aw.innerHTML = html;
-
-    // Hallen-/Orte-Liste
-    const hl = aw.querySelector('.ms-hl');
-    if (hl) {
-      const LIVE = '📺 Livestream';
-      const schluessel = sp => sp.livestream ? LIVE : F.ho === 'ort' ? HM.get(sp.halle_id)?.ort : sp.halle_id;
-      const name = k => k === LIVE || F.ho === 'ort' ? k : M.halleText(HM.get(k));
-      const zeichneH = () => {
-        const gruppen = new Map();
-        for (const sp of mitOrt) { const k = schluessel(sp); if (!k) continue; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(sp); }
-        const q = M.norm(F.hSuche);
-        const l = [...gruppen.entries()].map(([k, liste]) => ({ k, liste, t: name(k) }))
-          .filter(x => !q || M.norm(x.t).includes(q))
-          .sort((x, y) => y.liste.length - x.liste.length || x.t.localeCompare(y.t, 'de'));
-        const mx = Math.max(1, ...l.map(x => x.liste.length));
-        const nH = new Set(mitOrt.filter(x => x.halle_id).map(x => x.halle_id)).size;
-        const nO = new Set(mitOrt.filter(x => x.halle_id).map(x => HM.get(x.halle_id)?.ort)).size;
-        aw.querySelector('.ms-h-anz').textContent = `${plural(nH, 'Halle', 'Hallen')} · ${plural(nO, 'Ort', 'Orte')}`;
-        hl.innerHTML = l.map(x => {
-          const b = M.bilanz(x.liste.filter(sp => bereichVon(sp) !== 'fan'));
-          const proB = ['trainer', 'spieler', 'fan'].map(k => [k, x.liste.filter(sp => bereichVon(sp) === k).length]).filter(([, n]) => n);
-          return `<li><details><summary>
-            <span class="ms-g-name">${esc(x.t)}
-              <span class="ms-balken"><i style="width:${Math.round(100 * x.liste.length / mx)}%"></i></span>
-              ${proB.length > 1 ? `<small class="ms-h-b">${proB.map(([k, n]) => `${M.BEREICHE[k].icon}${n}`).join(' ')}</small>` : ''}</span>
-            <span class="ms-g-zahlen"><b>${x.liste.length}</b> Sp${b.sp ? ` · <span class="s">${b.s}</span>-<span class="u">${b.u}</span>-<span class="n">${b.n}</span>` : ''}</span>
-          </summary><ul class="ms-spiele">${neuesteZuerst(M.sortiereSpiele(x.liste)).map(sp => spielZeile(sp, { mitBereich: true })).join('')}</ul></details></li>`;
-        }).join('') || '<li class="muted klein">Nichts gefunden.</li>';
-      };
-      zeichneH();
-      aw.querySelector('.ms-h-suche').addEventListener('input', e => { F.hSuche = e.target.value; zeichneH(); });
-      aw.querySelector('.ms-ho').addEventListener('click', e => {
-        const b = e.target.closest('[data-ho]'); if (!b) return;
-        F.ho = b.dataset.ho;
-        aw.querySelectorAll('.ms-ho button').forEach(x => x.classList.toggle('on', x === b));
-        zeichneH();
-      });
-      hl.addEventListener('click', e => { const b = e.target.closest('[data-sp]'); if (b) oeffneSpiel(D.SP.find(sp => sp.id === b.dataset.sp)); });
-    }
-
-    // Gegner-Liste (mit Suche, ohne die ganze Seite neu zu zeichnen)
-    const gl = aw.querySelector('.ms-gegner:not(.ms-hl)');
-    if (gl) {
-      const zeichneG = () => {
-        const alleG = M.gegnerBilanz(eigene, F.fusion ? heuteVerein : id => id);
-        const q = M.norm(F.suche);
-        // Suche findet auch frühere Namen (z.B. «Eggiwil» → Unihockey Emme)
-        let l = alleG.filter(g => !q || M.norm([vName(g.id), ...g.teile.map(t => vName(t.id))].join(' ')).includes(q));
-        const pq = g => g.sp ? (g.s - g.n) / g.sp : 0;
-        l.sort(F.sort === 'name' ? (x, y) => vName(x.id).localeCompare(vName(y.id), 'de')
-          : F.sort === 'quote' ? (x, y) => pq(y) - pq(x) || y.sp - x.sp
-          : F.sort === 'schlecht' ? (x, y) => pq(x) - pq(y) || y.sp - x.sp
-          : (x, y) => y.anzahl - x.anzahl || vName(x.id).localeCompare(vName(y.id), 'de'));
-        aw.querySelector('.ms-g-anz').textContent = plural(l.length, 'Gegner', 'Gegner');
-        gl.innerHTML = l.map(g => `
-          <li><details><summary>
-            <span class="ms-g-name">${esc(vName(g.id))}${vLand(g.id)}${g.teile.length ? ' <span class="ms-heute">fusioniert</span>' : ''}</span>
-            <span class="ms-g-zahlen"><b>${g.anzahl}</b> Sp · <span class="s">${g.s}</span>-<span class="u">${g.u}</span>-<span class="n">${g.n}</span> · ${g.t}:${g.gt}</span>
-          </summary>${g.teile.length ? `<ul class="ms-g-teile">${[...g.teile].sort((x, y) => (x.id === g.id) - (y.id === g.id) || y.anzahl - x.anzahl).map(t => `
-            <li>${t.id === g.id ? 'als' : 'davon als'} <b>${esc(vName(t.id))}</b>${VM.get(t.id)?.fusion_ab && t.id !== g.id ? ` <small>(bis ${esc(bisSaison(VM.get(t.id).fusion_ab))})</small>` : ''}:
-              ${t.anzahl} Sp · <span class="s">${t.s}</span>-<span class="u">${t.u}</span>-<span class="n">${t.n}</span> · ${t.t}:${t.gt}</li>`).join('')}</ul>` : ''}<ul class="ms-spiele">${neuesteZuerst(g.spiele).map(s => spielZeile(s, { mitBereich: true })).join('')}</ul></details></li>`).join('')
-          || '<li class="muted klein">Kein Gegner gefunden.</li>';
-      };
-      zeichneG();
-      aw.querySelector('.ms-g-suche').addEventListener('input', e => { F.suche = e.target.value; zeichneG(); });
-      aw.querySelector('.ms-g-sort').addEventListener('change', e => { F.sort = e.target.value; zeichneG(); });
-      aw.querySelector('.ms-g-fusion')?.addEventListener('change', e => { F.fusion = e.target.checked; zeichneG(); });
-      gl.addEventListener('click', e => { const b = e.target.closest('[data-sp]'); if (b) oeffneSpiel(D.SP.find(s => s.id === b.dataset.sp)); });
-    }
-  }
-
   // ==============================================================
   //  ANALYSEN – 🗺️ Hallen-Karte (weitere Analysen folgen)
   // ==============================================================
@@ -836,6 +687,7 @@ export async function mount(root) {
     else if (anTab === 'meilen') anMeilen(inhalt, neu);
     else if (anTab === 'duell') anDuell(inhalt, neu);
     else if (anTab === 'kalender') anKalender(inhalt, neu);
+    else if (anTab === 'fan') anFan(inhalt, neu);
     else anKarte(inhalt, neu);
     inhalt.addEventListener('click', e => {
       const b = e.target.closest('[data-sp]');
@@ -992,9 +844,14 @@ export async function mount(root) {
     const bereiche = ['trainer', 'spieler'].filter(k => eigene.some(s => bereichVon(s) === k));
     const rangSerien = bereiche.map(k => ({ name: M.BEREICHE[k].name, farbe: k === 'trainer' ? teamFarbe() : '#2563eb', werte: saisonen.map(se => rangVon(k, se)?.rang ?? null) }))
       .filter(x => x.werte.some(v => v != null));
+    // pro Saison eine Zeile + darunter die einzelnen Teams/Turniere (mit Schlussrang)
     const zeilen = saisonen.slice().reverse().map(se => {
-      const x = b(se), raenge = bereiche.map(k => rangVon(k, se)).filter(Boolean);
-      return `<tr><td class="l"><b>${esc(se)}</b></td><td>${x.sp}</td><td>${sunHTML(x)}</td><td>${x.quote}%</td><td>${M.zahl1(x.schnittT)}</td><td>${M.zahl1(x.schnittGT)}</td><td>${raenge.map(r => `${r.rang}/${r.von}`).join(' ')}</td></tr>`;
+      const x = b(se);
+      const teams = M.sortiereAbschnitte(abschnitte.filter(a => a.bereich !== 'fan' && aIds.has(a.id) && M.saisonName(a.saison) === se))
+        .map(a => ({ a, b: M.bilanz(eigene.filter(sp => sp.abschnitt_id === a.id)), r: M.schlussrang(D.TB, a.id) })).filter(z => z.b.sp);
+      const zeile = (titel, y, r, klasse) => `<tr class="${klasse}"><td class="l">${titel}</td><td>${y.sp}</td><td>${sunHTML(y)}</td><td>${y.quote}%</td><td>${M.zahl1(y.schnittT)}</td><td>${M.zahl1(y.schnittGT)}</td><td>${r.map(q => `${q.rang}/${q.von}`).join(' ')}</td></tr>`;
+      return zeile(`<b>${esc(se)}</b>`, x, [], 'ms-se')
+        + teams.map(t => zeile(`${M.BEREICHE[t.a.bereich].icon} ${esc(abschnittTitel(t.a))}${t.a.kategorie && t.a.kategorie !== 'Meisterschaft' ? ` <small>${esc(t.a.kategorie)}</small>` : ''}`, t.b, t.r, 'ms-se-team')).join('');
     }).join('');
     const besteS = saisonen.filter(se => b(se).sp >= 3).sort((x, y) => b(y).quote - b(x).quote)[0];
     aw.innerHTML = `
@@ -1011,11 +868,11 @@ export async function mount(root) {
       ${rangSerien.length ? `<section class="ms-karte"><h3 class="gruppe">🏆 Schlussrang (Meisterschaft) <span>oben = besser</span></h3>
         ${linienChart(saisonen.map(kurzSaison), rangSerien, { rang: true })}
       </section>` : ''}
-      <section class="ms-karte"><h3 class="gruppe">Alle Saisons</h3>
+      <section class="ms-karte"><h3 class="gruppe">Alle Saisons & Teams</h3>
         <div class="ms-scroll"><table class="ms-tab">
           <thead><tr><th class="l">Saison</th><th>Sp</th><th>S-U-N</th><th>Siege</th><th>Ø T</th><th>Ø GT</th><th>Rang</th></tr></thead>
           <tbody>${zeilen}</tbody></table></div>
-        <p class="muted klein">Gilt für die Auswahl oben (z.B. nur 🥅 Spieler oder ein Team).</p>
+        <p class="muted klein">Fett = ganze Saison, darunter die einzelnen Teams/Turniere. Rang aus der erfassten Rangtabelle. Gilt für die Auswahl oben.</p>
       </section>`;
   }
 
@@ -1070,10 +927,20 @@ export async function mount(root) {
     }).join('');
     const AKT = { s: 'Siege', u: 'Unentschieden', n: 'Niederlagen' };
     aw.innerHTML = `
-      <section class="ms-karte"><h3 class="gruppe">⚔️ Duell</h3>
-        <label class="sel-wrap">Gegner
-          <select class="ms-duell-sel">${alleG.map(x => `<option value="${x.id}" ${x.id === g.id ? 'selected' : ''}>${esc(vName(x.id))} (${x.anzahl})</option>`).join('')}</select>
-        </label>
+      <section class="ms-karte"><h3 class="gruppe">Alle Gegner <span class="ms-g-anz"></span></h3>
+        <div class="ms-filter">
+          <input class="ms-g-suche" type="search" placeholder="Gegner suchen …" value="${esc(F.suche)}" autocomplete="off">
+          <select class="ms-g-sort" aria-label="Sortieren">
+            <option value="anzahl" ${F.sort === 'anzahl' ? 'selected' : ''}>Meiste Spiele</option>
+            <option value="quote" ${F.sort === 'quote' ? 'selected' : ''}>Beste Bilanz</option>
+            <option value="schlecht" ${F.sort === 'schlecht' ? 'selected' : ''}>Schlechteste Bilanz</option>
+            <option value="name" ${F.sort === 'name' ? 'selected' : ''}>A–Z</option>
+          </select>
+        </div>
+        ${D.V.some(v => v.nachfolger_id) ? `<label class="ms-check klein"><input type="checkbox" class="ms-g-fusion" ${F.fusion ? 'checked' : ''}> Fusionen zusammenfassen (unter dem heutigen Verein)</label>` : ''}
+        <ul class="ms-duell-liste"></ul>
+      </section>
+      <section class="ms-karte ms-duell"><h3 class="gruppe">⚔️ Duell: ${esc(vName(g.id))}${vLand(g.id)}</h3>
         ${g.teile.length ? `<p class="muted klein">Fusioniert: ${g.teile.map(t => esc(vName(t.id))).join(', ')}</p>` : ''}
         <div class="ms-kpis klein">
           ${kpi(g.anzahl, 'Spiele')}${kpi(sunHTML(g), 'Bilanz')}${kpi(`${g.t}:${g.gt}`, 'Tore')}
@@ -1087,7 +954,52 @@ export async function mount(root) {
       </section>
       <section class="ms-karte"><h3 class="gruppe">Alle Spiele <span>neueste oben</span></h3>
         <ul class="ms-spiele">${neuesteZuerst(g.spiele).map(s => spielZeile(s, { mitBereich: true })).join('')}</ul></section>`;
-    aw.querySelector('.ms-duell-sel').onchange = e => { F.duell = e.target.value; neu(); };
+    // Gegner-Liste (Suche/Sortierung ohne die ganze Seite neu zu zeichnen)
+    const ul = aw.querySelector('.ms-duell-liste');
+    const zeichneListe = () => {
+      const q = M.norm(F.suche), pq = x => x.sp ? (x.s - x.n) / x.sp : 0;
+      const l = alleG.filter(x => !q || M.norm([vName(x.id), ...x.teile.map(t => vName(t.id))].join(' ')).includes(q))
+        .sort(F.sort === 'name' ? (x, y) => vName(x.id).localeCompare(vName(y.id), 'de')
+          : F.sort === 'quote' ? (x, y) => pq(y) - pq(x) || y.sp - x.sp
+          : F.sort === 'schlecht' ? (x, y) => pq(x) - pq(y) || y.sp - x.sp
+          : (x, y) => y.anzahl - x.anzahl || vName(x.id).localeCompare(vName(y.id), 'de'));
+      aw.querySelector('.ms-g-anz').textContent = plural(l.length, 'Gegner', 'Gegner');
+      ul.innerHTML = l.map(x => `<li><button class="${x.id === g.id ? 'on' : ''}" data-duell="${x.id}">
+        <span class="ms-g-name">${esc(vName(x.id))}${vLand(x.id)}${x.teile.length ? ' <span class="ms-heute">fusioniert</span>' : ''}</span>
+        <span class="ms-g-zahlen"><b>${x.anzahl}</b> Sp · ${sunHTML(x)} · ${x.t}:${x.gt}</span></button></li>`).join('') || '<li class="muted klein">Kein Gegner gefunden.</li>';
+    };
+    zeichneListe();
+    aw.querySelector('.ms-g-suche').addEventListener('input', e => { F.suche = e.target.value; zeichneListe(); });
+    aw.querySelector('.ms-g-sort').addEventListener('change', e => { F.sort = e.target.value; zeichneListe(); });
+    aw.querySelector('.ms-g-fusion')?.addEventListener('change', e => { F.fusion = e.target.checked; neu(); });
+    ul.addEventListener('click', e => {
+      const b = e.target.closest('[data-duell]'); if (!b) return;
+      F.duell = b.dataset.duell; neu();
+      setTimeout(() => ziel.querySelector('.ms-duell')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    });
+  }
+
+  // ---- 👀 Fan: Ligen, Teams, Halle/Livestream ----------------------------
+  function anFan(ziel, neu) {
+    const R = filterLeiste(ziel, neu, { bereich: 'fan' });
+    if (!R) return;
+    const { aw, fan } = R;
+    const mitRes = fan.filter(s => s.tore1 != null && s.tore2 != null);
+    const tore = mitRes.reduce((n, s) => n + s.tore1 + s.tore2, 0);
+    const heim = mitRes.filter(s => s.tore1 > s.tore2).length, gast = mitRes.filter(s => s.tore1 < s.tore2).length;
+    const live = fan.filter(s => s.livestream).length;
+    const ligen = M.zaehle(fan, s => s.liga);
+    const teams = M.zaehle(fan.flatMap(s => [s.heim_id, s.gast_id]), x => x);
+    aw.innerHTML = `
+      <section class="ms-karte"><h3 class="gruppe">👀 Als Fan <span>${plural(fan.length, 'Spiel', 'Spiele')}</span></h3>
+        <div class="ms-kpis klein">
+          ${kpi(fan.length - live, 'in der Halle')}${kpi(live, '📺 Livestream')}${kpi(ligen.length, 'Ligen')}
+          ${kpi(tore, 'Tore gesehen', mitRes.length ? `Ø ${M.zahl1(tore / mitRes.length)} pro Spiel` : '')}
+          ${mitRes.length ? kpi(`${Math.round(100 * heim / mitRes.length)}%`, 'Heimsiege', `${heim} Heim · ${gast} Gast · ${mitRes.length - heim - gast} unentsch.`) : ''}
+        </div>
+      </section>
+      <section class="ms-karte"><h3 class="gruppe">🏆 Ligen / Wettbewerbe</h3>${balkenListe(ligen.map(x => ({ t: x.key, n: x.n })))}</section>
+      <section class="ms-karte"><h3 class="gruppe">❤️ Am meisten gesehen</h3>${balkenListe(teams.map(x => ({ t: vName(x.key), n: x.n })), 12)}</section>`;
   }
 
   // ---- 🗓️ Kalender pro Saison ------------------------------------------
@@ -1180,6 +1092,14 @@ export async function mount(root) {
             ${!ro ? `<button class="btn ghost small" data-setzen="${h.id}">📍 Setzen</button>` : ''}</li>`).join('')}</ul>
         </details>` : ''}
         <div class="ms-map-info"></div>
+      </section>
+      <section class="ms-karte"><h3 class="gruppe">Alle Hallen & Orte <span class="ms-h-anz"></span></h3>
+        <div class="ms-filter">
+          <div class="seg ms-ho">${[['halle', 'Hallen'], ['ort', 'Orte']].map(([k, t]) => `<button data-ho="${k}" class="${F.ho === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+          <input class="ms-h-suche" type="search" placeholder="Halle oder Ort suchen …" value="${esc(F.hSuche)}" autocomplete="off">
+        </div>
+        <ul class="ms-duell-liste ms-hallen-liste"></ul>
+        <p class="muted klein">Antippen zeigt die Spiele oben unter der Karte.</p>
       </section>`;
 
     // Halle gewählt → Infos + alle Spiele dort
@@ -1206,6 +1126,42 @@ export async function mount(root) {
     };
     info.addEventListener('click', e => { const b = e.target.closest('[data-sp]'); if (b) oeffneSpiel(D.SP.find(sp => sp.id === b.dataset.sp)); });
     zeigeHalle(proHalle.has(karteHalle) ? karteHalle : null);
+    // Liste aller Hallen bzw. Orte (inkl. Livestream) – antippen zeigt die Spiele unter der Karte
+    const LIVE = '📺 Livestream';
+    const zeigeGruppe = (titel, liste) => {
+      karteHalle = null;
+      const b = M.bilanz(liste.filter(sp => bereichVon(sp) !== 'fan'));
+      info.innerHTML = `<div class="ms-map-kopf"><div><b>${esc(titel)}</b>
+          <small>${plural(liste.length, 'Spiel', 'Spiele')}${b.sp ? ` · ${sunHTML(b)} · ${b.t}:${b.gt}` : ''}</small></div></div>
+        <ul class="ms-spiele">${neuesteZuerst(M.sortiereSpiele(liste)).map(sp => spielZeile(sp, { mitBereich: true })).join('')}</ul>`;
+    };
+    const hl = aw.querySelector('.ms-hallen-liste');
+    const zeichneH = () => {
+      const mitOrtSp = spiele.filter(sp => sp.halle_id || sp.livestream);
+      const key = sp => sp.livestream ? LIVE : F.ho === 'ort' ? HM.get(sp.halle_id)?.ort : sp.halle_id;
+      const name = k => k === LIVE || F.ho === 'ort' ? k : M.halleText(HM.get(k));
+      const gruppen = new Map();
+      for (const sp of mitOrtSp) { const k = key(sp); if (!k) continue; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(sp); }
+      const q = M.norm(F.hSuche);
+      const l = [...gruppen.entries()].map(([k, liste]) => ({ k, liste, t: name(k) })).filter(x => !q || M.norm(x.t).includes(q))
+        .sort((x, y) => y.liste.length - x.liste.length || x.t.localeCompare(y.t, 'de'));
+      aw.querySelector('.ms-h-anz').textContent = `${plural(new Set(mitOrtSp.filter(x => x.halle_id).map(x => x.halle_id)).size, 'Halle', 'Hallen')} · ${plural(new Set(mitOrtSp.filter(x => x.halle_id).map(x => HM.get(x.halle_id)?.ort)).size, 'Ort', 'Orte')}`;
+      hl.innerHTML = l.map(x => { const b = M.bilanz(x.liste.filter(sp => bereichVon(sp) !== 'fan')); return `<li><button data-hk="${esc(x.k)}">
+        <span class="ms-g-name">${esc(x.t)}</span><span class="ms-g-zahlen"><b>${x.liste.length}</b> Sp${b.sp ? ` · ${sunHTML(b)}` : ''}</span></button></li>`; }).join('')
+        || '<li class="muted klein">Nichts gefunden.</li>';
+      hl.onclick = e => {
+        const b = e.target.closest('[data-hk]'); if (!b) return;
+        const x = l.find(y => String(y.k) === b.dataset.hk); if (!x) return;
+        if (F.ho === 'halle' && x.k !== LIVE && proHalle.has(x.k)) zeigeHalle(x.k); else zeigeGruppe(x.t, x.liste);
+        info.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+    };
+    zeichneH();
+    aw.querySelector('.ms-h-suche').addEventListener('input', e => { F.hSuche = e.target.value; zeichneH(); });
+    aw.querySelector('.ms-ho').addEventListener('click', e => {
+      const b = e.target.closest('[data-ho]'); if (!b) return;
+      F.ho = b.dataset.ho; aw.querySelectorAll('.ms-ho button').forEach(x => x.classList.toggle('on', x === b)); zeichneH();
+    });
     const platz = aw.querySelector('.ms-platz');
     platz?.addEventListener('toggle', () => { platzOffen = platz.open; });
     platz?.addEventListener('click', e => {

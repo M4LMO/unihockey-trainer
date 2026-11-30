@@ -65,7 +65,7 @@ Eine gemeinsame App für den ganzen Trainerstaff, die die Trainerarbeit im Uniho
 - `kader.js` – Tool Kader (Personen des Teams pro Saison; Saisons/Teams werden nicht mehr hier verwaltet)
 - `linien.js` + `linien.css` + `linien-auswertung.js` + `linien-ideen.js` – Tool Linien (`docs/linien-spec.md`)
 - `statistik.js` + `statistik.css` + `statistik-logik.js` – Tool Statistik inkl. Register Strafen (`docs/statistik-spec.md`)
-- `meinestats.js` + `meinestats.css` + `meinestats-logik.js` + `meinestats-karte.js` (Leaflet + OSM-Standortsuche, nur bei Bedarf geladen) – Meine Stats (Trainer/Spieler/Fan, Vereine/Hallen-Stamm, ein Name pro Verein, Zusammenführen)
+- `meinestats.js` + `meinestats.css` + `meinestats-logik.js` + `meinestats-karte.js` (Leaflet + OSM-Standortsuche, nur bei Bedarf geladen) – Meine Stats (Tabs Übersicht · Spiele · Analysen · ⚙️; Trainer/Spieler/Fan, Vereine/Hallen-Stamm, ein Name pro Verein, Zusammenführen)
 - `analyse.js` + `analyse.css` + `analyse-logik.js` – Tool Analyse: Torzeiten, Matchverlauf, Saison-Form (nur Ansicht, `docs/analyse-spec.md`)
 - `manifest.webmanifest`, `icon.svg`, `icon-180/192/512.png`
 
