@@ -1021,7 +1021,7 @@ export async function mount(root) {
 
   // ---- 🏅 Meilensteine ---------------------------------------------------
   function anMeilen(ziel, neu) {
-    const R = filterLeiste(ziel, neu);
+    const R = filterLeiste(ziel, neu, { ohneFan: true });
     if (!R) return;
     const { aw, spiele } = R;
     const gruppen = [];
