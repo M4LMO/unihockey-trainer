@@ -586,7 +586,8 @@ export async function mount(root) {
   // Rückgabe: gefilterte Spiele usw. oder null (keine Spiele)
   // opt.bereich: Bereich fix (z.B. 'spieler' für Goalie, Umschalter ausgeblendet); opt.modus: Zählweise fix (Auswahl ausgeblendet)
   function filterLeiste(ziel, neu, vorgabe = {}) {
-    const fb = vorgabe.bereich || F.bereich, fm = vorgabe.modus || F.modus;
+    // vorgabe.ohneFan: nur 🎽+🥅 / Trainer / Spieler wählbar (Alle/Fan → 🎽+🥅)
+    const fb = vorgabe.bereich || (vorgabe.ohneFan && ['alle', 'fan'].includes(F.bereich) ? 'eigene' : F.bereich), fm = vorgabe.modus || F.modus;
     // 'eigene' = Trainer + Spieler zusammen (ohne Fan)
     const bListe = fb === 'alle' ? ['trainer', 'spieler', 'fan'] : fb === 'eigene' ? ['trainer', 'spieler'] : [fb];
     const abschnitte = aktivA().filter(a => bListe.includes(a.bereich));
@@ -625,7 +626,7 @@ export async function mount(root) {
     const mitFan = fb === 'alle' || fb === 'fan';
 
     ziel.innerHTML = `
-      ${vorgabe.bereich ? '' : `<div class="seg ms-bereich ms-f-bereich">${[['alle', 'Alle'], ['eigene', '🎽+🥅'], ...Object.entries(M.BEREICHE).map(([k, b]) => [k, `${b.icon} ${b.name}`])].map(([k, t]) => `<button data-b="${k}" class="${F.bereich === k ? 'on' : ''}" ${k === 'eigene' ? 'title="Trainer + Spieler (ohne Fan)"' : ''}>${t}</button>`).join('')}</div>`}
+      ${vorgabe.bereich ? '' : `<div class="seg ms-bereich ms-f-bereich">${[['alle', 'Alle'], ['eigene', '🎽+🥅'], ...Object.entries(M.BEREICHE).map(([k, b]) => [k, `${b.icon} ${b.name}`])].filter(([k]) => !vorgabe.ohneFan || !['alle', 'fan'].includes(k)).map(([k, t]) => `<button data-b="${k}" class="${fb === k ? 'on' : ''}" ${k === 'eigene' ? 'title="Trainer + Spieler (ohne Fan)"' : ''}>${t}</button>`).join('')}</div>`}
       <div class="ms-filter">
         <label class="sel-wrap">Saison
           <select class="f-saison"><option value="">Alle</option>${saisons.map(s => opt(s, F.saison, s)).join('')}</select>
@@ -976,7 +977,7 @@ export async function mount(root) {
 
   // ---- 📈 Saisons: Vergleich + Rang-Verlauf -----------------------------
   function anSaisons(ziel, neu) {
-    const R = filterLeiste(ziel, neu);
+    const R = filterLeiste(ziel, neu, { ohneFan: true });
     if (!R) return;
     const { aw, eigene, abschnitte, aIds } = R;
     if (!eigene.length) { aw.innerHTML = '<p class="muted pad leer">Saison-Vergleich gibt es nur für Trainer-/Spieler-Spiele.</p>'; return; }
@@ -1047,7 +1048,7 @@ export async function mount(root) {
 
   // ---- ⚔️ Duell: Geschichte gegen einen Gegner ---------------------------
   function anDuell(ziel, neu) {
-    const R = filterLeiste(ziel, neu);
+    const R = filterLeiste(ziel, neu, { ohneFan: true });
     if (!R) return;
     const { aw, eigene } = R;
     const gruppe = F.fusion ? heuteVerein : id => id;
@@ -1107,19 +1108,19 @@ export async function mount(root) {
     const von = monate[0], bis = monate.at(-1);
     const liste = [];
     for (let [y, m] = von.split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= bis; m === 12 ? (y++, m = 1) : m++) liste.push([y, m]);
-    const farbe = l => {
-      const eig = l.filter(s => bereichVon(s) !== 'fan');
-      if (!eig.length) return 'fan';
-      const e = eig.map(M.ergebnis).filter(Boolean);
-      if (!e.length) return 'offen';
-      return e.every(x => x === 's') ? 's' : e.every(x => x === 'n') ? 'n' : e.some(x => x === 's') && e.some(x => x === 'n') ? 'mix' : e.includes('u') ? 'u' : 'mix';
+    // Farbe nach Bereich (Trainer / Spieler / Fan); mehrere Bereiche am gleichen Tag → zweifarbig
+    const farbe = l => { const b = ['trainer', 'spieler', 'fan'].filter(k => l.some(sp => bereichVon(sp) === k)); return b.length > 1 ? `mix ${b.join(' ')}` : b[0]; };
+    const mixStil = l => {
+      const F2 = { trainer: '#e11d48', spieler: '#15803d', fan: '#2563eb' };
+      const b = ['trainer', 'spieler', 'fan'].filter(k => l.some(sp => bereichVon(sp) === k));
+      return b.length > 1 ? ` style="background:linear-gradient(135deg, ${F2[b[0]]} 50%, ${F2[b[1]]} 50%)"` : '';
     };
     const monat = ([y, m]) => {
       const erster = (new Date(y, m - 1, 1).getDay() + 6) % 7, anzahl = new Date(y, m, 0).getDate();
       const zellen = Array.from({ length: erster }, () => '<i></i>');
       for (let t = 1; t <= anzahl; t++) {
         const d = `${y}-${String(m).padStart(2, '0')}-${String(t).padStart(2, '0')}`, l = tage.get(d);
-        zellen.push(l ? `<button class="ms-kal-tag ${farbe(l)} ${d === F.kalTag ? 'on' : ''}" data-tag="${d}" title="${esc(M.datumLang(d))}">${t}${l.length > 1 ? `<sup>${l.length}</sup>` : ''}</button>` : `<i class="leer">${t}</i>`);
+        zellen.push(l ? `<button class="ms-kal-tag ${farbe(l)} ${d === F.kalTag ? 'on' : ''}"${mixStil(l)} data-tag="${d}" title="${esc(M.datumLang(d))}">${t}${l.length > 1 ? `<sup>${l.length}</sup>` : ''}</button>` : `<i class="leer">${t}</i>`);
       }
       return `<div class="ms-kal-monat"><b>${M.MONATE[m - 1]} ${y}</b><div class="ms-kal-grid">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<span>${w}</span>`).join('')}${zellen.join('')}</div></div>`;
     };
@@ -1131,7 +1132,7 @@ export async function mount(root) {
         ${F.saison ? '' : `<div class="seg ms-kal-saison">${saisonen.map(x => `<button data-ks="${esc(x)}" class="${x === se ? 'on' : ''}">${esc(kurzSaison(x))}</button>`).join('')}</div>`}
         <div class="ms-kpis klein">${kpi(tage.size, 'Spieltage')}${kpi(sp.length, 'Spiele')}${kpi(doppel, 'Tage mit 2+ Spielen')}
           ${pause.tage ? kpi(`${pause.tage} Tage`, 'längste Pause', `${esc(M.datumLang(pause.von))} – ${esc(M.datumLang(pause.bis))}`) : ''}</div>
-        <div class="ms-kal-leg"><span><i class="s"></i>Sieg</span><span><i class="n"></i>Niederlage</span><span><i class="u"></i>Unentschieden</span><span><i class="mix"></i>gemischt</span><span><i class="offen"></i>ohne Resultat</span><span><i class="fan"></i>Fan</span></div>
+        <div class="ms-kal-leg">${['trainer', 'spieler', 'fan'].filter(k => sp.some(x => bereichVon(x) === k)).map(k => `<span><i class="${k}"></i>${M.BEREICHE[k].icon} ${M.BEREICHE[k].name}</span>`).join('')}</div>
         <div class="ms-kal">${liste.map(monat).join('')}</div>
         <div class="ms-kal-info">${tagSpiele ? `<h4>${esc(M.datumLang(F.kalTag))}</h4><ul class="ms-spiele">${M.sortiereSpiele(tagSpiele).map(s => spielZeile(s, { mitBereich: true })).join('')}</ul>` : '<p class="muted klein">Tag antippen → Spiele an diesem Tag.</p>'}</div>
       </section>`;
