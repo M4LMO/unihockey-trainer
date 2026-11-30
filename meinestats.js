@@ -74,7 +74,8 @@ export async function mount(root) {
     gModus: E.gModus === 'saison' ? 'saison' : 'ich',   // Goalie: nur meine Spiele / ganze Saison
     duell: '',         // Duell: gewählter Gegner (heutiger Verein)
     kalSaison: '',     // Kalender: gewählte Saison
-    kalTag: '',        // Kalender: angetippter Tag    // Gegner-Bilanz: fusionierte Vereine unter dem heutigen Verein
+    kalTag: '',        // Kalender: angetippter Tag
+    fanWahl: null,     // Fan: angetipptes Team oder Liga { typ, key }    // Gegner-Bilanz: fusionierte Vereine unter dem heutigen Verein
     ho: 'halle',     // Hallen-Liste: 'halle' | 'ort'
     hSuche: '',
   };
@@ -781,9 +782,9 @@ export async function mount(root) {
 
   // ---- 🏆 Rekorde, Serien, knappe Spiele, Lieblings-/Angstgegner ------
   function anRekorde(ziel, neu) {
-    const R = filterLeiste(ziel, neu);
+    const R = filterLeiste(ziel, neu, { ohneFan: true });
     if (!R) return;
-    const { aw, eigene, fan } = R;
+    const { aw, eigene } = R;
     const spielKarte = (titel, s) => s ? `<div class="ms-rek"><h4>${titel}</h4><ul class="ms-spiele">${spielZeile(s, { mitBereich: true })}</ul></div>` : '';
     const serieText = x => x.n ? `${x.n} <small>${x.von.datum ? `${esc(M.datumLang(x.von.datum))} – ${esc(M.datumLang(x.bis.datum))}` : ''}</small>` : '–';
     let html = '';
@@ -817,12 +818,6 @@ export async function mount(root) {
             <div><h4>💚 Lieblingsgegner</h4><ul class="ms-rangl">${gr.liebling.map(gegnerZeile).join('') || '<li class="muted klein">–</li>'}</ul></div>
             <div><h4>😈 Angstgegner</h4><ul class="ms-rangl">${gr.angst.map(gegnerZeile).join('') || '<li class="muted klein">–</li>'}</ul></div>
           </div></section>` : ''}`;
-    }
-    if (fan.some(s => s.tore1 != null)) {
-      const rf = M.rekorde(fan);
-      const diffMax = [...fan].filter(s => s.tore1 != null).sort((a, b) => Math.abs(b.tore1 - b.tore2) - Math.abs(a.tore1 - a.tore2))[0];
-      html += `<section class="ms-karte"><h3 class="gruppe">👀 Fan-Rekorde</h3>
-        ${spielKarte('Torreichstes Spiel', rf.torreichstes)}${spielKarte('Deutlichstes Resultat', diffMax)}</section>`;
     }
     aw.innerHTML = html || '<p class="muted pad leer">Keine Spiele mit Resultat für diese Auswahl.</p>';
   }
@@ -990,6 +985,26 @@ export async function mount(root) {
     const live = fan.filter(s => s.livestream).length;
     const ligen = M.zaehle(fan, s => s.liga);
     const teams = M.zaehle(fan.flatMap(s => [s.heim_id, s.gast_id]), x => x);
+    // Auswahl (Team oder Liga) → alle Spiele dazu
+    if (F.fanWahl && !(F.fanWahl.typ === 'team' ? teams : ligen).some(x => x.key === F.fanWahl.key)) F.fanWahl = null;
+    const mx = Math.max(1, ...[...ligen, ...teams].map(x => x.n));
+    const liste = (typ, werte, name) => `<ul class="ms-duell-liste ms-fan-liste">${werte.map(x => `<li><button data-fan="${typ}" data-key="${esc(x.key)}" class="${F.fanWahl?.typ === typ && F.fanWahl.key === x.key ? 'on' : ''}">
+      <span class="ms-g-name">${name(x.key)}</span><span class="ms-balken"><i style="width:${Math.round(100 * x.n / mx)}%"></i></span><b>${x.n}</b></button></li>`).join('') || '<li class="muted klein">–</li>'}</ul>`;
+    let wahlHTML = '';
+    if (F.fanWahl) {
+      const { typ, key } = F.fanWahl;
+      const sp = fan.filter(s => typ === 'team' ? s.heim_id === key || s.gast_id === key : s.liga === key);
+      let zusatz = '';
+      if (typ === 'team') {   // Bilanz aus Sicht des Teams
+        const r = sp.filter(s => s.tore1 != null && s.tore2 != null).map(s => { const t = s.heim_id === key ? s.tore1 - s.tore2 : s.tore2 - s.tore1; return t > 0 ? 's' : t < 0 ? 'n' : 'u'; });
+        const b = { s: r.filter(x => x === 's').length, u: r.filter(x => x === 'u').length, n: r.filter(x => x === 'n').length };
+        if (r.length) zusatz = ` · ${sunHTML(b)} <small>aus Sicht des Teams</small>`;
+      }
+      wahlHTML = `<section class="ms-karte ms-fan-wahl"><h3 class="gruppe">${typ === 'team' ? '❤️' : '🏆'} ${esc(typ === 'team' ? vName(key) : key)}
+          <button class="btn ghost small ms-fan-zu" aria-label="Auswahl schliessen">✕</button></h3>
+        <p class="klein">${plural(sp.length, 'Spiel', 'Spiele')}${zusatz}</p>
+        <ul class="ms-spiele">${neuesteZuerst(M.sortiereSpiele(sp)).map(s => spielZeile(s)).join('')}</ul></section>`;
+    }
     aw.innerHTML = `
       <section class="ms-karte"><h3 class="gruppe">👀 Als Fan <span>${plural(fan.length, 'Spiel', 'Spiele')}</span></h3>
         <div class="ms-kpis klein">
@@ -998,13 +1013,20 @@ export async function mount(root) {
           ${mitRes.length ? kpi(`${Math.round(100 * heim / mitRes.length)}%`, 'Heimsiege', `${heim} Heim · ${gast} Gast · ${mitRes.length - heim - gast} unentsch.`) : ''}
         </div>
       </section>
-      <section class="ms-karte"><h3 class="gruppe">🏆 Ligen / Wettbewerbe</h3>${balkenListe(ligen.map(x => ({ t: x.key, n: x.n })))}</section>
-      <section class="ms-karte"><h3 class="gruppe">❤️ Am meisten gesehen</h3>${balkenListe(teams.map(x => ({ t: vName(x.key), n: x.n })), 12)}</section>`;
+      ${wahlHTML}
+      <section class="ms-karte"><h3 class="gruppe">🏆 Ligen / Wettbewerbe <span>antippen</span></h3>${liste('liga', ligen, k => esc(k))}</section>
+      <section class="ms-karte"><h3 class="gruppe">❤️ Teams <span>antippen</span></h3>${liste('team', teams, k => esc(vName(k)) + vLand(k))}</section>`;
+    aw.onclick = e => {
+      if (e.target.closest('.ms-fan-zu')) { F.fanWahl = null; return neu(); }
+      const b = e.target.closest('[data-fan]'); if (!b) return;
+      F.fanWahl = { typ: b.dataset.fan, key: b.dataset.key }; neu();
+      setTimeout(() => ziel.querySelector('.ms-fan-wahl')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
   }
 
   // ---- 🗓️ Kalender pro Saison ------------------------------------------
   function anKalender(ziel, neu) {
-    const R = filterLeiste(ziel, neu);
+    const R = filterLeiste(ziel, neu, { ohneFan: true });
     if (!R) return;
     const { aw, spiele } = R;
     const saisonen = [...new Set(spiele.filter(s => s.datum).map(s => M.saisonVon(s, AM)))].sort((a, b) => M.saisonSchluessel(b) - M.saisonSchluessel(a));
@@ -1057,7 +1079,7 @@ export async function mount(root) {
   }
 
   function anKarte(ziel, neu) {
-    const R = filterLeiste(ziel, neu);
+    const R = filterLeiste(ziel, neu, { ohneFan: true });
     if (!R) return;
     const { aw, spiele } = R;
     if (!hatGeo()) { aw.innerHTML = '<p class="muted pad">Für die Karte zuerst SQL 21 ausführen (Standorte der Hallen).</p>'; return; }

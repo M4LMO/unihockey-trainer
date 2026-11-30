@@ -326,3 +326,11 @@
 .ms-tab tr.ms-se td { border-top: 2px solid var(--line); background: var(--bg); }
 .ms-tab tr.ms-se-team td { font-size: .75rem; color: #334155; }
 .ms-tab tr.ms-se-team td.l { padding-left: 14px; }
+
+/* Fan-Tab: antippbare Listen */
+.ms-fan-liste { max-height: 360px; }
+.ms-fan-liste button { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(40px, 1fr) 24px; align-items: center; gap: 8px; }
+.ms-fan-liste b { text-align: right; font-variant-numeric: tabular-nums; }
+.ms-fan-wahl h3 { display: flex; align-items: center; gap: 8px; }
+.ms-fan-wahl h3 .btn { margin-left: auto; }
+.ms-fan-wahl p { margin: 0; }
