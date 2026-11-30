@@ -296,13 +296,6 @@ export function gegnerRangliste(spiele, gruppe = id => id, min = 3) {
   return { liebling: sortiert.filter(x => wert(x) > 0).slice(0, 3), angst: [...sortiert].reverse().filter(x => wert(x) < 0).slice(0, 3) };
 }
 
-// Zeitfenster der Anspielzeit
-export const ZEITFENSTER = { morgen: 'Morgen (bis 12 Uhr)', nachmittag: 'Nachmittag (12–17 Uhr)', abend: 'Abend (ab 17 Uhr)' };
-export function zeitfenster(zeit) {
-  if (!zeit) return null;
-  const h = +String(zeit).slice(0, 2);
-  return h < 12 ? 'morgen' : h < 17 ? 'nachmittag' : 'abend';
-}
 export const WOCHENTAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 export function wochentag(datum) {   // 0 = Montag
   if (!datum) return null;
@@ -314,14 +307,31 @@ export const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 
 // Saison eines Spiels (über seinen Block), als Name «2025/26»
 export const saisonVon = (sp, aMap) => saisonName(aMap.get(sp.abschnitt_id)?.saison);
 
-// Hallen-Sammlung: erste Saison pro Halle, neue Hallen pro Saison
-export function hallenSammlung(spiele, aMap) {
-  const erste = new Map();   // halle_id → { saison, datum }
-  for (const s of sortiereSpiele(spiele.filter(x => x.halle_id && !x.livestream))) {
-    if (!erste.has(s.halle_id)) erste.set(s.halle_id, { saison: saisonVon(s, aMap), datum: s.datum });
+// ================================================================
+//  Meilensteine: 1., 10., 25., 50., 100., 150. … Spiel (chronologisch)
+// ================================================================
+export const MEILENSTEINE = [1, 10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000];
+export function meilensteine(spiele) {
+  const l = sortiereSpiele(spiele.filter(s => s.datum && !s.abgesagt));
+  const erreicht = MEILENSTEINE.filter(n => n <= l.length).map(n => ({ n, spiel: l[n - 1] }));
+  const naechster = MEILENSTEINE.find(n => n > l.length);
+  return { anzahl: l.length, erreicht, naechster, fehlen: naechster ? naechster - l.length : 0 };
+}
+
+// Kalender: Spiele pro Tag (Datum → Liste)
+export function proTag(spiele) {
+  const m = new Map();
+  for (const s of spiele) if (s.datum) { if (!m.has(s.datum)) m.set(s.datum, []); m.get(s.datum).push(s); }
+  return m;
+}
+// Längste Pause zwischen zwei Spieltagen (in Tagen) → { tage, von, bis }
+export function laengstePause(tage) {
+  const d = [...tage].sort();
+  let best = { tage: 0 };
+  const ms = t => Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10));
+  for (let i = 1; i < d.length; i++) {
+    const t = Math.round((ms(d[i]) - ms(d[i - 1])) / 864e5);
+    if (t > best.tage) best = { tage: t, von: d[i - 1], bis: d[i] };
   }
-  const proSaison = new Map();
-  for (const [id, x] of erste) { if (!proSaison.has(x.saison)) proSaison.set(x.saison, []); proSaison.get(x.saison).push(id); }
-  const anzahl = zaehle(spiele.filter(x => x.halle_id && !x.livestream), s => s.halle_id);
-  return { erste, proSaison, einmal: anzahl.filter(x => x.n === 1).map(x => x.key) };
+  return best;
 }
