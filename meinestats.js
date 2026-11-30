@@ -18,7 +18,7 @@ import * as K from './meinestats-karte.js';
 const TABS = { uebersicht: 'Übersicht', spiele: 'Spiele', auswertung: 'Auswertung', analysen: 'Analysen', verwaltung: '⚙️' };
 const TABELLEN = ['ms_vereine', 'ms_hallen', 'ms_abschnitte', 'ms_spiele', 'ms_tabellen'];   // ms_werdegang separat (darf fehlen)
 const SPEICHER = 'tt-meinestats';
-const AN = { karte: '🗺️ Karte', goalie: '🥅 Goalie', rekorde: '🏆 Rekorde', wann: '🕒 Wann', laufbahn: '📅 Laufbahn' };
+const AN = { karte: '🗺️ Karte', goalie: '🥅 Goalie', rekorde: '🏆 Rekorde', saisons: '📈 Saisons', meilen: '🏅 Meilensteine', duell: '⚔️ Duell', kalender: '🗓️ Kalender' };
 // Spalten der Rangtabelle (Editor)
 const SPALTEN = [['rang', '#'], ['sp', 'Sp'], ['s', 'S'], ['u', 'U'], ['snv', 'SnV'], ['nnv', 'NnV'], ['n', 'N'], ['tore', 'T'], ['gegentore', 'GT'], ['punkte', 'P']];
 const plural = (n, ein, mehr) => `${n} ${n === 1 ? ein : mehr}`;
@@ -72,7 +72,9 @@ export async function mount(root) {
     sort: 'anzahl',
     fusion: true,
     gModus: E.gModus === 'saison' ? 'saison' : 'ich',   // Goalie: nur meine Spiele / ganze Saison
-    rueckblick: '',    // Gegner-Bilanz: fusionierte Vereine unter dem heutigen Verein
+    duell: '',         // Duell: gewählter Gegner (heutiger Verein)
+    kalSaison: '',     // Kalender: gewählte Saison
+    kalTag: '',        // Kalender: angetippter Tag    // Gegner-Bilanz: fusionierte Vereine unter dem heutigen Verein
     ho: 'halle',     // Hallen-Liste: 'halle' | 'ort'
     hSuche: '',
   };
@@ -829,8 +831,10 @@ export async function mount(root) {
     const neu = () => tabAnalysen(ziel);
     if (anTab === 'goalie') anGoalie(inhalt, neu);
     else if (anTab === 'rekorde') anRekorde(inhalt, neu);
-    else if (anTab === 'wann') anWann(inhalt, neu);
-    else if (anTab === 'laufbahn') anLaufbahn(inhalt);
+    else if (anTab === 'saisons') anSaisons(inhalt, neu);
+    else if (anTab === 'meilen') anMeilen(inhalt, neu);
+    else if (anTab === 'duell') anDuell(inhalt, neu);
+    else if (anTab === 'kalender') anKalender(inhalt, neu);
     else anKarte(inhalt, neu);
     inhalt.addEventListener('click', e => {
       const b = e.target.closest('[data-sp]');
@@ -839,20 +843,25 @@ export async function mount(root) {
   }
 
   // Einfaches Liniendiagramm (SVG, passt sich der Breite an). serien: [{ name, farbe, werte: [Zahl|null] }]
-  function linienChart(labels, serien, { einheit = '' } = {}) {
+  // opt: einheit (z.B. '%'), max (fixes Maximum), rang (1 oben, Werte als «5.»), text(v) für Punkt-Beschriftung
+  function linienChart(labels, serien, { einheit = '', max: maxFix = null, rang = false, text = null } = {}) {
     const W = 360, H = 190, l = 30, r = 24, o = 18, u = 34;
     const alle = serien.flatMap(x => x.werte).filter(v => v != null);
     if (!alle.length) return '<p class="muted klein">Keine Daten.</p>';
-    const max = Math.max(1, ...alle) * 1.15;
+    const max = maxFix ?? (rang ? Math.max(2, ...alle) : Math.max(1, ...alle) * 1.15);
     const x = i => l + (labels.length < 2 ? (W - l - r) / 2 : i * (W - l - r) / (labels.length - 1));
-    const y = v => o + (H - o - u) * (1 - v / max);
-    const schritt = max > 12 ? 5 : max > 6 ? 2 : 1;
-    const raster = Array.from({ length: Math.floor(max / schritt) + 1 }, (_, i) => i * schritt).map(v => `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="ms-ch-raster"/><text x="${l - 4}" y="${y(v) + 3}" class="ms-ch-y">${v}</text>`).join('');
+    // Rang: 1 oben, etwas Rand unten, damit die Beschriftung nicht in die Saison-Namen läuft
+    const y = rang ? v => o + (H - o - u - 14) * ((v - 1) / (max - 1)) : v => o + (H - o - u) * (1 - v / max);
+    const schritt = rang ? (max > 8 ? 2 : 1) : max > 40 ? 25 : max > 12 ? 5 : max > 6 ? 2 : 1;
+    const ticks = rang ? Array.from({ length: Math.floor((max - 1) / schritt) + 1 }, (_, i) => 1 + i * schritt)
+      : Array.from({ length: Math.floor(max / schritt) + 1 }, (_, i) => i * schritt);
+    const raster = ticks.map(v => `<line x1="${l}" x2="${W - r}" y1="${y(v)}" y2="${y(v)}" class="ms-ch-raster"/><text x="${l - 4}" y="${y(v) + 3}" class="ms-ch-y">${rang ? v + '.' : v}</text>`).join('');
     const xl = labels.map((t, i) => `<text x="${x(i)}" y="${H - u + 14}" class="ms-ch-x">${esc(t)}</text>`).join('');
+    const beschr = v => text ? text(v) : rang ? `${v}.` : `${M.zahl1(v)}${einheit}`;
     const linien = serien.map((se, si) => {
       const pkt = se.werte.map((v, i) => v == null ? null : [x(i), y(v), v]).filter(Boolean);
       return `<polyline points="${pkt.map(p => p.slice(0, 2).join(',')).join(' ')}" fill="none" stroke="${se.farbe}" stroke-width="2.5" stroke-linejoin="round"/>`
-        + pkt.map(([px, py, v]) => `<circle cx="${px}" cy="${py}" r="4" fill="${se.farbe}"/><text x="${px}" y="${si ? py + 15 : py - 8}" class="ms-ch-wert" fill="${se.farbe}">${M.zahl1(v)}${einheit}</text>`).join('');
+        + pkt.map(([px, py, v]) => `<circle cx="${px}" cy="${py}" r="4" fill="${se.farbe}"/><text x="${rang ? px + (si ? 10 : -10) : px}" y="${rang ? py - 7 : si ? py + 15 : py - 8}" class="ms-ch-wert" fill="${se.farbe}">${beschr(v)}</text>`).join('');
     }).join('');
     return `<svg class="ms-chart" viewBox="0 0 ${W} ${H}" role="img">${raster}${xl}${linien}</svg>
       ${serien.length > 1 ? `<div class="ms-ch-leg">${serien.map(se => `<span><i style="background:${se.farbe}"></i>${esc(se.name)}</span>`).join('')}</div>` : ''}`;
@@ -965,81 +974,172 @@ export async function mount(root) {
     aw.innerHTML = html || '<p class="muted pad leer">Keine Spiele mit Resultat für diese Auswahl.</p>';
   }
 
-  // ---- 🕒 Wann wird gespielt + Hallen-Sammlung -------------------------
-  function anWann(ziel, neu) {
+  // ---- 📈 Saisons: Vergleich + Rang-Verlauf -----------------------------
+  function anSaisons(ziel, neu) {
     const R = filterLeiste(ziel, neu);
     if (!R) return;
-    const { aw, spiele } = R;
-    const eig = s => bereichVon(s) !== 'fan';
-    const quote = l => { const b = M.bilanz(l.filter(eig)); return b.sp ? `${b.quote}% Siege (${b.sp})` : ''; };
-    const wt = M.WOCHENTAGE.map((t, i) => { const l = spiele.filter(s => M.wochentag(s.datum) === i); return { t, n: l.length, sub: quote(l) }; }).filter(x => x.n);
-    const zf = Object.entries(M.ZEITFENSTER).map(([k, t]) => { const l = spiele.filter(s => M.zeitfenster(s.zeit) === k); return { t, n: l.length, sub: quote(l) }; }).filter(x => x.n);
-    const mo = [6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5].map(m => ({ t: M.MONATE[m], n: spiele.filter(s => s.datum && +s.datum.slice(5, 7) === m + 1).length })).filter(x => x.n);
-    const HS = M.hallenSammlung(spiele, AM);
-    const orte = new Set([...HS.erste.keys()].map(id => HM.get(id)?.ort).filter(Boolean));
-    const saisons = [...HS.proSaison.keys()].sort((a, b) => M.saisonSchluessel(b) - M.saisonSchluessel(a));
+    const { aw, eigene, abschnitte, aIds } = R;
+    if (!eigene.length) { aw.innerHTML = '<p class="muted pad leer">Saison-Vergleich gibt es nur für Trainer-/Spieler-Spiele.</p>'; return; }
+    const saisonen = [...new Set(eigene.map(s => M.saisonVon(s, AM)))].sort((a, b) => M.saisonSchluessel(a) - M.saisonSchluessel(b));
+    const b = se => M.bilanz(eigene.filter(s => M.saisonVon(s, AM) === se));
+    const werte = f => saisonen.map(se => { const x = b(se); return x.sp ? f(x) : null; });
+    // Schlussrang pro Saison: nur Meisterschaft (Turnier-Gruppen sind nicht vergleichbar)
+    const rangVon = (bereich, se) => {
+      const a = abschnitte.find(x => x.bereich === bereich && aIds.has(x.id) && M.saisonName(x.saison) === se && (!x.kategorie || x.kategorie === 'Meisterschaft'));
+      return a ? M.schlussrang(D.TB, a.id)[0] || null : null;
+    };
+    const bereiche = ['trainer', 'spieler'].filter(k => eigene.some(s => bereichVon(s) === k));
+    const rangSerien = bereiche.map(k => ({ name: M.BEREICHE[k].name, farbe: k === 'trainer' ? teamFarbe() : '#2563eb', werte: saisonen.map(se => rangVon(k, se)?.rang ?? null) }))
+      .filter(x => x.werte.some(v => v != null));
+    const zeilen = saisonen.slice().reverse().map(se => {
+      const x = b(se), raenge = bereiche.map(k => rangVon(k, se)).filter(Boolean);
+      return `<tr><td class="l"><b>${esc(se)}</b></td><td>${x.sp}</td><td>${sunHTML(x)}</td><td>${x.quote}%</td><td>${M.zahl1(x.schnittT)}</td><td>${M.zahl1(x.schnittGT)}</td><td>${raenge.map(r => `${r.rang}/${r.von}`).join(' ')}</td></tr>`;
+    }).join('');
+    const besteS = saisonen.filter(se => b(se).sp >= 3).sort((x, y) => b(y).quote - b(x).quote)[0];
     aw.innerHTML = `
-      <section class="ms-karte"><h3 class="gruppe">📅 Wochentag</h3>${balkenListe(wt)}</section>
-      <section class="ms-karte"><h3 class="gruppe">🕒 Anspielzeit</h3>${balkenListe(zf)}
-        ${zf.length ? '' : '<p class="muted klein">Keine Zeiten erfasst.</p>'}</section>
-      <section class="ms-karte"><h3 class="gruppe">🗓️ Monat <span>Saison-Reihenfolge</span></h3>${balkenListe(mo)}</section>
-      <section class="ms-karte"><h3 class="gruppe">🏟 Hallen-Sammlung</h3>
-        <div class="ms-kpis klein">${kpi(HS.erste.size, 'Hallen besucht')}${kpi(orte.size, 'Orte')}${kpi(HS.einmal.length, 'nur 1× dort')}</div>
-        <h4>Neue Hallen pro Saison</h4>
-        <ul class="ms-gegner">${saisons.map(se => `<li><details><summary><span class="ms-g-name">${esc(se)}</span><span class="ms-g-zahlen"><b>${HS.proSaison.get(se).length}</b> neu</span></summary>
-          <ul class="ms-hl-liste">${HS.proSaison.get(se).map(id => `<li>${esc(M.halleText(HM.get(id)))}</li>`).join('')}</ul></details></li>`).join('')}</ul>
+      <section class="ms-karte"><h3 class="gruppe">📈 Siegquote pro Saison</h3>
+        ${linienChart(saisonen.map(kurzSaison), [{ name: 'Siegquote', farbe: teamFarbe(), werte: werte(x => x.quote) }], { einheit: '%', max: 100 })}
+        ${besteS ? `<p class="muted klein">Beste Saison: <b>${esc(besteS)}</b> mit ${b(besteS).quote}% Siegen (ab 3 Spielen).</p>` : ''}
+      </section>
+      <section class="ms-karte"><h3 class="gruppe">⚽ Ø Tore und Gegentore pro Spiel</h3>
+        ${linienChart(saisonen.map(kurzSaison), [
+          { name: 'Ø Tore', farbe: '#15803d', werte: werte(x => x.schnittT) },
+          { name: 'Ø Gegentore', farbe: '#dc2626', werte: werte(x => x.schnittGT) },
+        ])}
+      </section>
+      ${rangSerien.length ? `<section class="ms-karte"><h3 class="gruppe">🏆 Schlussrang (Meisterschaft) <span>oben = besser</span></h3>
+        ${linienChart(saisonen.map(kurzSaison), rangSerien, { rang: true })}
+      </section>` : ''}
+      <section class="ms-karte"><h3 class="gruppe">Alle Saisons</h3>
+        <div class="ms-scroll"><table class="ms-tab">
+          <thead><tr><th class="l">Saison</th><th>Sp</th><th>S-U-N</th><th>Siege</th><th>Ø T</th><th>Ø GT</th><th>Rang</th></tr></thead>
+          <tbody>${zeilen}</tbody></table></div>
+        <p class="muted klein">Gilt für die Auswahl oben (z.B. nur 🥅 Spieler oder ein Team).</p>
       </section>`;
   }
 
-  // ---- 📅 Laufbahn: Zeitstrahl + Saison-Rückblick ----------------------
-  function anLaufbahn(ziel) {
-    const aB = aktivA();
-    const saisonen = [...new Set([...D.WG.map(w => M.saisonName(w.saison)), ...aB.map(a => M.saisonName(a.saison))])]
-      .filter(x => M.saisonSchluessel(x)).sort((a, b) => M.saisonSchluessel(b) - M.saisonSchluessel(a));
-    if (!F.rueckblick || !saisonen.includes(F.rueckblick)) F.rueckblick = saisonen[0] || '';
-    const zeile = se => {
-      const chips = [
-        ...D.WG.filter(w => M.saisonName(w.saison) === se).map(w => `<span class="ms-lb j">🧒 ${esc([vName(w.verein_id), w.team].filter(Boolean).join(' '))}${w.turnier ? ' 🏆' : ''}</span>`),
-        ...aB.filter(a => a.bereich === 'spieler' && M.saisonName(a.saison) === se).map(a => `<span class="ms-lb s">🥅 ${esc(abschnittTitel(a))}</span>`),
-        ...aB.filter(a => a.bereich === 'trainer' && M.saisonName(a.saison) === se).map(a => `<span class="ms-lb t">🎽 ${esc(abschnittTitel(a))}${a.kategorie && a.kategorie !== 'Meisterschaft' ? ` · ${esc(a.kategorie)}` : ''}</span>`),
-        ...aB.filter(a => a.bereich === 'fan' && M.saisonName(a.saison) === se).map(a => `<span class="ms-lb f">👀 ${plural(spieleVon(a.id).filter(s => !s.abgesagt).length, 'Spiel', 'Spiele')} geschaut</span>`),
-      ];
-      return `<li><button class="ms-lb-saison ${se === F.rueckblick ? 'on' : ''}" data-se="${esc(se)}">${esc(se)}</button><div class="ms-lb-chips">${chips.join('')}</div></li>`;
-    };
-    // Saison-Rückblick
-    const se = F.rueckblick;
-    const sp = aktiveSpiele().filter(s => !s.abgesagt && M.saisonVon(s, AM) === se);
-    const tr = sp.filter(s => bereichVon(s) === 'trainer' && M.zaehlt(s, 'trainer', 'meine'));
-    const spl = sp.filter(s => bereichVon(s) === 'spieler' && M.zaehlt(s, 'spieler', 'blatt'));
-    const tor = spl.filter(s => s.ich === 'tor');
-    const fan = sp.filter(s => bereichVon(s) === 'fan');
-    const eigene = [...tr, ...tor];
-    const r = M.rekorde(eigene);
-    // neue Hallen = in dieser Saison zum ersten Mal (über alle Bereiche)
-    const HS = M.hallenSammlung(aktiveSpiele().filter(s => !s.abgesagt), AM);
-    const neueHallen = HS.proSaison.get(se) || [];
-    const highlights = M.sortiereSpiele(sp.filter(s => s.notiz && !/^(Gruppenspiel|K\.o\.-Spiel)$/.test(s.notiz))).reverse();
-    const bT = M.bilanz(tr), bS = M.bilanz(tor);
-    ziel.innerHTML = `
-      <section class="ms-karte"><h3 class="gruppe">📅 Zeitstrahl <span>Saison antippen → Rückblick</span></h3>
-        <ul class="ms-lb-liste">${saisonen.map(zeile).join('')}</ul>
-      </section>
-      ${se ? `<section class="ms-karte ms-rb"><h3 class="gruppe">🔎 Rückblick ${esc(se)}</h3>
+  // ---- 🏅 Meilensteine ---------------------------------------------------
+  function anMeilen(ziel, neu) {
+    const R = filterLeiste(ziel, neu);
+    if (!R) return;
+    const { aw, spiele } = R;
+    const gruppen = [];
+    const bereiche = ['trainer', 'spieler', 'fan'].filter(k => spiele.some(s => bereichVon(s) === k));
+    if (bereiche.length > 1) gruppen.push({ titel: '⭐ Gesamt (Auswahl oben)', liste: spiele });
+    for (const k of bereiche) gruppen.push({ titel: `${M.BEREICHE[k].icon} ${M.BEREICHE[k].lang}`, liste: spiele.filter(s => bereichVon(s) === k) });
+    // Premieren: erstes Spiel pro Team (Verein + Team) – nur Trainer/Spieler
+    const premieren = new Map();
+    for (const s of M.sortiereSpiele(spiele.filter(x => x.datum && bereichVon(x) !== 'fan'))) {
+      const a = AM.get(s.abschnitt_id), k = `${a.bereich}|${a.verein_id}|${a.team || ''}`;
+      if (!premieren.has(k)) premieren.set(k, { a, s });
+    }
+    aw.innerHTML = gruppen.map(g => {
+      const m = M.meilensteine(g.liste);
+      return `<section class="ms-karte"><h3 class="gruppe">${esc(g.titel)} <span>${plural(m.anzahl, 'Spiel', 'Spiele')}</span></h3>
+        ${m.naechster ? `<div class="ms-naechster">🎯 Nächster Meilenstein: <b>${m.naechster}. Spiel</b> – noch ${plural(m.fehlen, 'Spiel', 'Spiele')}
+          <span class="ms-balken"><i style="width:${Math.round(100 * m.anzahl / m.naechster)}%"></i></span></div>` : ''}
+        <ul class="ms-meilen">${m.erreicht.slice().reverse().map(x => `<li><span class="ms-meilen-n">${x.n}.</span><ul class="ms-spiele">${spielZeile(x.spiel, { mitBereich: true })}</ul></li>`).join('')}</ul>
+      </section>`;
+    }).join('') + (premieren.size ? `<section class="ms-karte"><h3 class="gruppe">🎉 Premieren <span>erstes Spiel pro Team</span></h3>
+      <ul class="ms-meilen">${[...premieren.values()].reverse().map(({ a, s }) => `<li><span class="ms-meilen-n">${M.BEREICHE[a.bereich].icon}</span><div><b class="ms-prem">${esc(abschnittTitel(a))}</b><ul class="ms-spiele">${spielZeile(s)}</ul></div></li>`).join('')}</ul>
+    </section>` : '');
+  }
+
+  // ---- ⚔️ Duell: Geschichte gegen einen Gegner ---------------------------
+  function anDuell(ziel, neu) {
+    const R = filterLeiste(ziel, neu);
+    if (!R) return;
+    const { aw, eigene } = R;
+    const gruppe = F.fusion ? heuteVerein : id => id;
+    const alleG = M.gegnerBilanz(eigene, gruppe).sort((a, b) => b.anzahl - a.anzahl || vName(a.id).localeCompare(vName(b.id), 'de'));
+    if (!alleG.length) { aw.innerHTML = '<p class="muted pad leer">Keine Gegner in dieser Auswahl (Duelle gibt es nur für Trainer-/Spieler-Spiele).</p>'; return; }
+    if (!alleG.some(g => g.id === F.duell)) F.duell = alleG[0].id;
+    const g = alleG.find(x => x.id === F.duell);
+    const chrono = g.spiele.filter(s => M.ergebnis(s));
+    const se = M.serien(chrono), r = M.rekorde(chrono);
+    const letzte = g.spiele.filter(s => s.datum).at(-1);
+    // Tordifferenz pro Spiel als Balken (älteste links)
+    const W = 360, H = 150, mitte = 75, maxD = Math.max(1, ...chrono.map(s => Math.abs(s.tore1 - s.tore2)));
+    const bw = Math.min(28, (W - 20) / Math.max(1, chrono.length) - 4);
+    const balken = chrono.map((s, i) => {
+      const d = s.tore1 - s.tore2, h = Math.max(3, Math.abs(d) / maxD * 60), xx = 10 + i * ((W - 20) / chrono.length) + 2;
+      const farbe = d > 0 ? '#15803d' : d < 0 ? '#dc2626' : '#d97706';
+      return `<rect x="${xx}" y="${d >= 0 ? mitte - h : mitte}" width="${bw}" height="${h}" rx="3" fill="${farbe}" data-sp="${s.id}"><title>${esc(M.datumLang(s.datum))}: ${esc(M.resultatText(s))}</title></rect>`
+        + (chrono.length <= 12 ? `<text x="${xx + bw / 2}" y="${d >= 0 ? mitte - h - 4 : mitte + h + 11}" class="ms-ch-wert" fill="${farbe}">${esc(M.resultatText(s).replace(/ n\.[VP]\./, '*'))}</text>` : '');
+    }).join('');
+    const AKT = { s: 'Siege', u: 'Unentschieden', n: 'Niederlagen' };
+    aw.innerHTML = `
+      <section class="ms-karte"><h3 class="gruppe">⚔️ Duell</h3>
+        <label class="sel-wrap">Gegner
+          <select class="ms-duell-sel">${alleG.map(x => `<option value="${x.id}" ${x.id === g.id ? 'selected' : ''}>${esc(vName(x.id))} (${x.anzahl})</option>`).join('')}</select>
+        </label>
+        ${g.teile.length ? `<p class="muted klein">Fusioniert: ${g.teile.map(t => esc(vName(t.id))).join(', ')}</p>` : ''}
         <div class="ms-kpis klein">
-          ${tr.length ? kpi(tr.length, '🎽 als Trainer', bT.sp ? sunHTML(bT) : '') : ''}
-          ${spl.length ? kpi(spl.length, '🥅 auf dem Matchblatt', `${tor.length} im Tor${bS.sp ? ` · ${sunHTML(bS)} · Ø ${M.zahl1(bS.schnittGT)} GT` : ''}`) : ''}
-          ${fan.length ? kpi(fan.length, '👀 als Fan') : ''}
-          ${kpi(neueHallen.length, 'neue Hallen')}
+          ${kpi(g.anzahl, 'Spiele')}${kpi(sunHTML(g), 'Bilanz')}${kpi(`${g.t}:${g.gt}`, 'Tore')}
+          ${se.aktuell.n ? kpi(`${se.aktuell.n} ${AKT[se.aktuell.art]}`, 'aktuelle Serie') : ''}
+          ${letzte ? kpi(M.datumLang(letzte.datum), 'letzte Begegnung', esc(M.resultatText(letzte))) : ''}
         </div>
-        ${!tr.length && !spl.length && !fan.length ? '<p class="muted klein">Für diese Saison gibt es nur Einträge im Junioren-Werdegang (keine einzelnen Spiele).</p>' : ''}
+        ${chrono.length ? `<h4>Tordifferenz pro Spiel <span class="muted klein">(älteste links, * = n.V./n.P.)</span></h4>
+          <svg class="ms-chart" viewBox="0 0 ${W} ${H}" role="img"><line x1="6" x2="${W - 6}" y1="${mitte}" y2="${mitte}" class="ms-ch-raster"/>${balken}</svg>` : ''}
         ${r.hoechsterSieg ? `<div class="ms-rek"><h4>Höchster Sieg</h4><ul class="ms-spiele">${spielZeile(r.hoechsterSieg, { mitBereich: true })}</ul></div>` : ''}
-        ${neueHallen.length ? `<details class="ms-mehr"><summary>🏟 ${plural(neueHallen.length, 'neue Halle', 'neue Hallen')}</summary><ul class="ms-hl-liste">${neueHallen.map(id => `<li>${esc(M.halleText(HM.get(id)))}</li>`).join('')}</ul></details>` : ''}
-        ${highlights.length ? `<h4>⭐ Notizen & Highlights</h4><ul class="ms-spiele">${highlights.map(s => spielZeile(s, { mitBereich: true })).join('')}</ul>` : ''}
-      </section>` : '<p class="muted pad">Noch keine Daten.</p>'}`;
-    ziel.querySelector('.ms-lb-liste')?.addEventListener('click', e => {
-      const b = e.target.closest('[data-se]'); if (!b) return;
-      F.rueckblick = b.dataset.se; anLaufbahn(ziel);
-      ziel.querySelector('.ms-rb')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        ${r.hoechsteNiederlage ? `<div class="ms-rek"><h4>Höchste Niederlage</h4><ul class="ms-spiele">${spielZeile(r.hoechsteNiederlage, { mitBereich: true })}</ul></div>` : ''}
+      </section>
+      <section class="ms-karte"><h3 class="gruppe">Alle Spiele <span>neueste oben</span></h3>
+        <ul class="ms-spiele">${neuesteZuerst(g.spiele).map(s => spielZeile(s, { mitBereich: true })).join('')}</ul></section>`;
+    aw.querySelector('.ms-duell-sel').onchange = e => { F.duell = e.target.value; neu(); };
+  }
+
+  // ---- 🗓️ Kalender pro Saison ------------------------------------------
+  function anKalender(ziel, neu) {
+    const R = filterLeiste(ziel, neu);
+    if (!R) return;
+    const { aw, spiele } = R;
+    const saisonen = [...new Set(spiele.filter(s => s.datum).map(s => M.saisonVon(s, AM)))].sort((a, b) => M.saisonSchluessel(b) - M.saisonSchluessel(a));
+    if (!saisonen.length) { aw.innerHTML = '<p class="muted pad leer">Keine Spiele mit Datum.</p>'; return; }
+    if (F.saison && saisonen.includes(F.saison)) F.kalSaison = F.saison;
+    if (!saisonen.includes(F.kalSaison)) F.kalSaison = saisonen[0];
+    const se = F.kalSaison;
+    const sp = spiele.filter(s => s.datum && M.saisonVon(s, AM) === se);
+    const tage = M.proTag(sp);
+    const k = M.saisonSchluessel(se);
+    // Monate der Spiele (von – bis), mindestens Juli bis Juni der Saison wenn Spiele darin
+    const monate = [...new Set([...tage.keys()].map(d => d.slice(0, 7)))].sort();
+    const von = monate[0], bis = monate.at(-1);
+    const liste = [];
+    for (let [y, m] = von.split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= bis; m === 12 ? (y++, m = 1) : m++) liste.push([y, m]);
+    const farbe = l => {
+      const eig = l.filter(s => bereichVon(s) !== 'fan');
+      if (!eig.length) return 'fan';
+      const e = eig.map(M.ergebnis).filter(Boolean);
+      if (!e.length) return 'offen';
+      return e.every(x => x === 's') ? 's' : e.every(x => x === 'n') ? 'n' : e.some(x => x === 's') && e.some(x => x === 'n') ? 'mix' : e.includes('u') ? 'u' : 'mix';
+    };
+    const monat = ([y, m]) => {
+      const erster = (new Date(y, m - 1, 1).getDay() + 6) % 7, anzahl = new Date(y, m, 0).getDate();
+      const zellen = Array.from({ length: erster }, () => '<i></i>');
+      for (let t = 1; t <= anzahl; t++) {
+        const d = `${y}-${String(m).padStart(2, '0')}-${String(t).padStart(2, '0')}`, l = tage.get(d);
+        zellen.push(l ? `<button class="ms-kal-tag ${farbe(l)} ${d === F.kalTag ? 'on' : ''}" data-tag="${d}" title="${esc(M.datumLang(d))}">${t}${l.length > 1 ? `<sup>${l.length}</sup>` : ''}</button>` : `<i class="leer">${t}</i>`);
+      }
+      return `<div class="ms-kal-monat"><b>${M.MONATE[m - 1]} ${y}</b><div class="ms-kal-grid">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<span>${w}</span>`).join('')}${zellen.join('')}</div></div>`;
+    };
+    const doppel = [...tage.values()].filter(l => l.length > 1).length;
+    const pause = M.laengstePause(tage.keys());
+    const tagSpiele = F.kalTag && tage.get(F.kalTag);
+    aw.innerHTML = `
+      <section class="ms-karte"><h3 class="gruppe">🗓️ Kalender</h3>
+        ${F.saison ? '' : `<div class="seg ms-kal-saison">${saisonen.map(x => `<button data-ks="${esc(x)}" class="${x === se ? 'on' : ''}">${esc(kurzSaison(x))}</button>`).join('')}</div>`}
+        <div class="ms-kpis klein">${kpi(tage.size, 'Spieltage')}${kpi(sp.length, 'Spiele')}${kpi(doppel, 'Tage mit 2+ Spielen')}
+          ${pause.tage ? kpi(`${pause.tage} Tage`, 'längste Pause', `${esc(M.datumLang(pause.von))} – ${esc(M.datumLang(pause.bis))}`) : ''}</div>
+        <div class="ms-kal-leg"><span><i class="s"></i>Sieg</span><span><i class="n"></i>Niederlage</span><span><i class="u"></i>Unentschieden</span><span><i class="mix"></i>gemischt</span><span><i class="offen"></i>ohne Resultat</span><span><i class="fan"></i>Fan</span></div>
+        <div class="ms-kal">${liste.map(monat).join('')}</div>
+        <div class="ms-kal-info">${tagSpiele ? `<h4>${esc(M.datumLang(F.kalTag))}</h4><ul class="ms-spiele">${M.sortiereSpiele(tagSpiele).map(s => spielZeile(s, { mitBereich: true })).join('')}</ul>` : '<p class="muted klein">Tag antippen → Spiele an diesem Tag.</p>'}</div>
+      </section>`;
+    aw.querySelector('.ms-kal-saison')?.addEventListener('click', e => { const b = e.target.closest('[data-ks]'); if (!b) return; F.kalSaison = b.dataset.ks; F.kalTag = ''; neu(); });
+    aw.querySelector('.ms-kal').addEventListener('click', e => {
+      const b = e.target.closest('[data-tag]'); if (!b) return;
+      F.kalTag = b.dataset.tag; neu();
+      setTimeout(() => ziel.querySelector('.ms-kal-info')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
     });
   }
 
