@@ -310,13 +310,10 @@
 .ms-kal-tag { all: unset; cursor: pointer; aspect-ratio: 1; border-radius: 4px; display: grid; place-items: center; font-size: .66rem; font-weight: 700; color: #fff; position: relative; }
 .ms-kal-tag sup { position: absolute; top: -3px; right: -2px; font-size: .55rem; background: var(--nav); color: #fff; border-radius: 99px; padding: 0 3px; line-height: 1.3; }
 .ms-kal-tag.on { outline: 2px solid var(--nav); outline-offset: 1px; }
-.ms-kal-tag.s, .ms-kal-leg i.s { background: #15803d; }
-.ms-kal-tag.n, .ms-kal-leg i.n { background: #dc2626; }
-.ms-kal-tag.u, .ms-kal-leg i.u { background: #d97706; }
-.ms-kal-tag.mix, .ms-kal-leg i.mix { background: linear-gradient(135deg, #15803d 50%, #dc2626 50%); }
-.ms-kal-tag.offen, .ms-kal-leg i.offen { background: #94a3b8; }
-.ms-kal-tag.fan, .ms-kal-leg i.fan { background: #2563eb; }
 .ms-kal-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .72rem; color: var(--muted); }
 .ms-kal-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
 .ms-chart rect[data-sp] { cursor: pointer; }
 .ms-karte .ms-kal-tag { color: #fff !important; font-weight: 700; }
+.ms-kal-tag.trainer, .ms-kal-leg i.trainer { background: #e11d48; }
+.ms-kal-tag.spieler, .ms-kal-leg i.spieler { background: #15803d; }
+.ms-kal-tag.fan, .ms-kal-leg i.fan { background: #2563eb; }
