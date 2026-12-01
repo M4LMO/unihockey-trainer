@@ -20,12 +20,12 @@ export const SPIELARTEN = {
 
 export const ICH = {
   trainer: { dabei: 'Dabei', nicht: 'Nicht dabei' },
-  spieler: { tor: 'Im Tor', ersatz: 'Ersatz (Matchblatt)', nicht: 'Nicht dabei' },
+  spieler: { tor: 'Im Tor', feld: 'Auf dem Feld', ersatz: 'Ersatz (Matchblatt)', nicht: 'Nicht dabei' },
 };
 
 // Wie wird gezählt?
 //  meine:  Trainer «dabei», Spieler «im Tor», Fan alle
-//  blatt:  zusätzlich Spieler als Ersatz auf dem Matchblatt
+//  blatt:  zusätzlich Spieler als Ersatz oder auf dem Feld (Matchblatt)
 //  alle:   alle Spiele des Teams (auch ohne mich)
 //  (Reihenfolge = Reihenfolge im Dropdown; Trainer: «dabei» = «gespielt»)
 export const MODI = {
@@ -38,7 +38,7 @@ export function zaehlt(spiel, bereich, modus = 'meine') {
   if (spiel.abgesagt) return false;
   if (bereich === 'fan' || modus === 'alle') return true;
   if (bereich === 'trainer') return spiel.ich !== 'nicht';
-  if (modus === 'blatt') return spiel.ich === 'tor' || spiel.ich === 'ersatz';
+  if (modus === 'blatt') return ['tor', 'ersatz', 'feld'].includes(spiel.ich);
   return spiel.ich === 'tor';
 }
 

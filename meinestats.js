@@ -250,7 +250,7 @@ export async function mount(root) {
         <h3 class="gruppe">🥅 Als Spieler (Goalie) <span>${plural(vereineS, 'Verein', 'Vereine')}</span></h3>
         <p class="muted klein">im Aktiv-Bereich, nicht Junioren · Testspiele nicht eingerechnet</p>
         <div class="ms-kpis">
-          ${kpi(blatt.length, 'auf dem Matchblatt', `${imTor.length} im Tor · ${blatt.length - imTor.length} Ersatz`)}
+          ${kpi(blatt.length, 'auf dem Matchblatt', `${imTor.length} im Tor · ${blatt.filter(s => s.ich === 'ersatz').length} Ersatz${blatt.some(s => s.ich === 'feld') ? ` · ${blatt.filter(s => s.ich === 'feld').length} Feld` : ''}`)}
           ${kpi(sun(bS), 'Bilanz im Tor', bS.snv || bS.nnv ? `davon ${bS.snv} S / ${bS.nnv} N n.V./n.P.` : '')}
           ${kpi(bS.gt, 'Gegentore', `Ø ${M.zahl1(bS.schnittGT)} pro Spiel im Tor`)}
           ${ersteS ? kpi(M.datumLang(ersteS.datum), 'Erstes Spiel', `${esc(vName(AM.get(ersteS.abschnitt_id)?.verein_id))} – ${esc(vName(ersteS.gegner_id))} ${esc(M.resultatText(ersteS))}`) : ''}
@@ -425,7 +425,7 @@ export async function mount(root) {
       s.notiz && `<i>${esc(s.notiz)}</i>`,
     ].filter(Boolean).join(' · ');
     const ichT = b === 'trainer' ? (s.ich === 'nicht' ? '<span class="ms-ich nicht">nicht dabei</span>' : '')
-      : b === 'spieler' ? (s.ich === 'tor' ? '<span class="ms-ich tor">🥅 im Tor</span>' : s.ich === 'ersatz' ? '<span class="ms-ich ersatz">Ersatz</span>' : '<span class="ms-ich nicht">nicht dabei</span>')
+      : b === 'spieler' ? (s.ich === 'tor' ? '<span class="ms-ich tor">🥅 im Tor</span>' : s.ich === 'ersatz' ? '<span class="ms-ich ersatz">Ersatz</span>' : s.ich === 'feld' ? '<span class="ms-ich feld">🏃 auf dem Feld</span>' : '<span class="ms-ich nicht">nicht dabei</span>')
       : '';
     const wer = mitBereich ? `<small class="ms-wer">${M.BEREICHE[b]?.icon || ''} ${esc(b === 'fan' ? '' : abschnittTitel(a))}</small>` : '';
     if (s.abgesagt && !s.datum && !s.gegner_id && !s.heim_id) {
@@ -498,7 +498,11 @@ export async function mount(root) {
     const raenge = bloecke.flatMap(x => M.schlussrang(D.TB, x.id));
     let info = `${bTeam.sp} Sp · ${bTeam.s}S ${bTeam.u}U ${bTeam.n}N`;
     if (a.bereich === 'trainer') info += ` · ich ${meine.length}× dabei`;
-    if (a.bereich === 'spieler') info += ` · ${meine.length}× im Tor, ${gezaehlt.filter(s => s.ich === 'ersatz').length}× Ersatz`;
+    if (a.bereich === 'spieler') {
+      info += ` · ${meine.length}× im Tor, ${gezaehlt.filter(s => s.ich === 'ersatz').length}× Ersatz`;
+      const feld = gezaehlt.filter(s => s.ich === 'feld').length;
+      if (feld) info += `, ${feld}× Feld`;
+    }
     if (raenge.length) info += ` · ${raenge.map(r => `${r.rang}./${r.von}`).join(', ')}`;
     return info;
   }
@@ -642,7 +646,7 @@ export async function mount(root) {
         </label>` : ''}
         ${mitEigenen && !vorgabe.modus ? `<label class="sel-wrap ms-modus">Zählen
           <select class="f-modus">${Object.entries(M.MODI).map(([k, t]) => `<option value="${k}" ${F.modus === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
-          <small class="muted ms-modus-hilfe">${F.modus === 'blatt' ? '🎽 dabei · 🥅 im Tor oder Ersatz' : F.modus === 'meine' ? '🎽 dabei · 🥅 nur im Tor' : '🎽🥅 auch ohne mich'}</small>
+          <small class="muted ms-modus-hilfe">${F.modus === 'blatt' ? '🎽 dabei · 🥅 im Tor, auf dem Feld oder Ersatz' : F.modus === 'meine' ? '🎽 dabei · 🥅 nur im Tor' : '🎽🥅 auch ohne mich'}</small>
         </label>` : ''}
       </div>
       <div class="ms-arten">${Object.entries(M.SPIELARTEN).filter(([k]) => artN(k)).map(([k, t]) => `<button class="chip ${F.arten.includes(k) ? 'on' : ''}" data-art="${k}">${t} <small>${artN(k)}</small></button>`).join('')}</div>
@@ -760,7 +764,7 @@ export async function mount(root) {
       const bA = M.bilanz(andere);
       html = `
         <section class="ms-karte">${umschalter}
-          <p class="muted klein">«Andere Goalies» = alle Teamspiele, in denen du nicht im Tor warst (Ersatz oder nicht dabei). Nur Spiele mit Resultat.</p>
+          <p class="muted klein">«Andere Goalies» = alle Teamspiele, in denen du nicht im Tor warst (Feld, Ersatz oder nicht dabei). Nur Spiele mit Resultat.</p>
           <div class="ms-vergleich">
             <div><b>🥅 Ich</b>${kpi(bI.sp, 'Spiele')}${kpi(sunHTML(bI), 'Bilanz')}${kpi(`${bI.quote}%`, 'Siegquote')}${kpi(M.zahl1(bI.schnittGT), 'Ø Gegentore')}</div>
             <div><b>👥 Andere Goalies</b>${kpi(bA.sp, 'Spiele')}${kpi(sunHTML(bA), 'Bilanz')}${kpi(`${bA.quote}%`, 'Siegquote')}${kpi(M.zahl1(bA.schnittGT), 'Ø Gegentore')}</div>
