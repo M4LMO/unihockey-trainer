@@ -80,6 +80,7 @@ export async function mount(root) {
     hSuche: '',
   };
   const offen = new Set();         // aufgeklappte Saison-Blöcke
+  const unterZust = new Map();    // Unter-Blöcke (Turniere): id → auf/zu (von Hand)
   let ersterAufbau = true;
   let vwSuche = '';
 
@@ -457,6 +458,11 @@ export async function mount(root) {
     return [...gruppen.values()].sort((x, y) => M.saisonSchluessel(y.bloecke[0].saison) - M.saisonSchluessel(x.bloecke[0].saison)
       || neuestes(y).localeCompare(neuestes(x)));
   }
+  // Unter-Block offen? Meisterschaft ja, Turniere usw. zugeklappt (wie Werdegang) – ausser von Hand geöffnet oder gerade bearbeitet
+  function unterOffen(a) {
+    if (unterZust.has(a.id)) return unterZust.get(a.id);
+    return offen.has(a.id) || !a.kategorie || a.kategorie === 'Meisterschaft';
+  }
   function gruppeOffen(g) { return offen.has(g.key) || g.bloecke.some(a => offen.has(a.id)); }
 
   function tabSpiele(ziel) {
@@ -477,6 +483,7 @@ export async function mount(root) {
       const ids = d.dataset.ids.split(',');
       if (d.open) offen.add(d.dataset.g); else { offen.delete(d.dataset.g); ids.forEach(id => offen.delete(id)); }
     }));
+    ziel.querySelectorAll('details[data-u]').forEach(d => d.addEventListener('toggle', () => { unterZust.set(d.dataset.u, d.open); }));
     ziel.onclick = e => {
       const sp = e.target.closest('[data-sp]');
       if (sp) return oeffneSpiel(D.SP.find(s => s.id === sp.dataset.sp));
@@ -553,10 +560,10 @@ export async function mount(root) {
           ${titel.map(t => tabelleHTML(a, t)).join('')}`;
     if (!unter) return inhalt;
     return `
-        <section class="ms-unter">
-          <h4 class="ms-unter-kopf">${esc(a.kategorie || 'Ohne Kategorie')}${a.saison ? ` <small>${esc(a.saison)}</small>` : ''}<small>${blockInfo([a])}</small></h4>
-          ${inhalt}
-        </section>`;
+        <details class="ms-unter" data-u="${a.id}" ${unterOffen(a) ? 'open' : ''}>
+          <summary class="ms-unter-kopf">${esc(a.kategorie || 'Ohne Kategorie')}${a.saison ? ` <small>${esc(a.saison)}</small>` : ''}<small>${blockInfo([a])}</small></summary>
+          <div class="ms-unter-inhalt">${inhalt}</div>
+        </details>`;
   }
 
   // Rangtabelle anzeigen (leere Spalten weglassen)
