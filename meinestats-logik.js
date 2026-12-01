@@ -13,6 +13,7 @@ export const SPIELARTEN = {
   cup: 'Cup',
   test: 'Testspiel',
   turnier: 'Turnier',   // seit SQL 20 ohne Unterscheidung Gruppe/K.o. (steht in der Notiz)
+  spass: 'Grümpel-/Spassturnier',   // seit SQL 23 – zählt in der Übersicht nicht
   playoff: 'Playoff',
   abstieg: 'Auf-/Abstieg',
   laenderspiel: 'Länderspiel',

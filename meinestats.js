@@ -64,7 +64,9 @@ export async function mount(root) {
   const F = {                                                              // Auswahl in «Analysen»
     bereich: E.aBereich || 'alle',
     modus: M.MODI[E.modus] ? E.modus : 'meine',
-    arten: Array.isArray(E.arten) ? E.arten : Object.keys(M.SPIELARTEN),
+    // abgewählte Spielarten merken (neue Spielarten sind so automatisch an); alte Einstellung «arten» übernehmen
+    arten: Object.keys(M.SPIELARTEN).filter(k => Array.isArray(E.artenAus) ? !E.artenAus.includes(k)
+      : Array.isArray(E.arten) ? E.arten.includes(k) || k === 'spass' : true),
     saison: '',
     team: '',        // '' | 'v:<vereinId>' (alle Teams des Vereins) | 't:<vereinId>|<team>'
     kategorie: '',
@@ -204,8 +206,8 @@ export async function mount(root) {
   function tabUebersicht(ziel) {
     const alle = aktiveSpiele();
     const von = b => alle.filter(s => bereichVon(s) === b);
-    // Spieler: Testspiele zählen in der Übersicht nicht (Hinweis in der Karte)
-    const tr = von('trainer'), spl = von('spieler').filter(s => s.spielart !== 'test'), fan = von('fan').filter(s => !s.abgesagt);
+    // Grümpel-/Spassturniere zählen in der Übersicht nie, beim Spieler auch keine Testspiele (Hinweise in den Karten)
+    const tr = von('trainer').filter(s => s.spielart !== 'spass'), spl = von('spieler').filter(s => s.spielart !== 'test' && s.spielart !== 'spass'), fan = von('fan').filter(s => !s.abgesagt);
     const trDabei = tr.filter(s => M.zaehlt(s, 'trainer', 'meine'));
     const bT = M.bilanz(trDabei);
     const imTor = spl.filter(s => M.zaehlt(s, 'spieler', 'meine'));
@@ -232,6 +234,7 @@ export async function mount(root) {
       <section class="ms-karte ms-total">
         <div class="ms-gross"><b>${gespielt}</b><span>Spiele als Trainer oder Spieler (Aktiv-Bereich)</span></div>
         <p class="muted klein">${trDabei.length} als Trainer dabei · ${blatt.length} als Goalie auf dem Matchblatt · in ${hallen} Hallen</p>
+        <p class="muted klein">ohne Grümpel-/Spassturniere</p>
         ${fan.length ? `<p class="muted klein">dazu ${plural(fan.length, 'Spiel', 'Spiele')} als Fan geschaut</p>` : ''}
       </section>
 
@@ -239,6 +242,7 @@ export async function mount(root) {
 
       <section class="ms-karte">
         <h3 class="gruppe">🎽 Als Trainer <span>${plural(teamsT, 'Team', 'Teams')}</span></h3>
+        <p class="muted klein">Grümpel-/Spassturniere nicht eingerechnet</p>
         <div class="ms-kpis">
           ${kpi(trDabei.length, 'Spiele dabei', `von ${tr.filter(s => !s.abgesagt).length} Teamspielen`)}
           ${kpi(sun(bT), 'Bilanz', bT.snv || bT.nnv ? `davon ${bT.snv} S / ${bT.nnv} N n.V./n.P.` : '')}
@@ -249,7 +253,7 @@ export async function mount(root) {
 
       <section class="ms-karte">
         <h3 class="gruppe">🥅 Als Spieler (Goalie) <span>${plural(vereineS, 'Verein', 'Vereine')}</span></h3>
-        <p class="muted klein">im Aktiv-Bereich, nicht Junioren · Testspiele nicht eingerechnet</p>
+        <p class="muted klein">im Aktiv-Bereich, nicht Junioren · Testspiele und Grümpel-/Spassturniere nicht eingerechnet</p>
         <div class="ms-kpis">
           ${kpi(blatt.length, 'auf dem Matchblatt', `${imTor.length} im Tor · ${blatt.filter(s => s.ich === 'ersatz').length} Ersatz${blatt.some(s => s.ich === 'feld') ? ` · ${blatt.filter(s => s.ich === 'feld').length} Feld` : ''}`)}
           ${kpi(sun(bS), 'Bilanz im Tor', bS.snv || bS.nnv ? `davon ${bS.snv} S / ${bS.nnv} N n.V./n.P.` : '')}
@@ -667,7 +671,7 @@ export async function mount(root) {
     ziel.querySelector('.ms-arten').onclick = e => {
       const b = e.target.closest('[data-art]'); if (!b) return;
       F.arten = F.arten.includes(b.dataset.art) ? F.arten.filter(x => x !== b.dataset.art) : [...F.arten, b.dataset.art];
-      setEinst({ arten: F.arten }); neu();
+      setEinst({ artenAus: Object.keys(M.SPIELARTEN).filter(k => !F.arten.includes(k)) }); neu();
     };
     const aw = ziel.querySelector('.ms-aw');
     if (!spiele.length) { aw.innerHTML = '<p class="muted pad leer">Keine Spiele für diese Auswahl.</p>'; return null; }
