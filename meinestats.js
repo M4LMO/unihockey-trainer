@@ -18,7 +18,7 @@ import * as K from './meinestats-karte.js';
 const TABS = { uebersicht: 'Übersicht', spiele: 'Spiele', analysen: 'Analysen', verwaltung: '⚙️' };
 const TABELLEN = ['ms_vereine', 'ms_hallen', 'ms_abschnitte', 'ms_spiele', 'ms_tabellen'];   // ms_werdegang separat (darf fehlen)
 const SPEICHER = 'tt-meinestats';
-const AN = { karte: '🗺️ Karte', goalie: '🥅 Goalie', rekorde: '🏆 Rekorde', saisons: '📈 Saisons', meilen: '🏅 Meilensteine', duell: '⚔️ Duell', kalender: '🗓️ Kalender', fan: '👀 Fan' };
+const AN = { goalie: '🥅 Goalie', rekorde: '🏆 Rekorde', saisons: '📈 Saisons', meilen: '🏅 Meilensteine', duell: '⚔️ Duell', kalender: '🗓️ Kalender', fan: '👀 Fan', karte: '🗺️ Karte' };
 // Spalten der Rangtabelle (Editor)
 const SPALTEN = [['rang', '#'], ['sp', 'Sp'], ['s', 'S'], ['u', 'U'], ['snv', 'SnV'], ['nnv', 'NnV'], ['n', 'N'], ['tore', 'T'], ['gegentore', 'GT'], ['punkte', 'P']];
 const plural = (n, ein, mehr) => `${n} ${n === 1 ? ein : mehr}`;
@@ -60,8 +60,8 @@ export async function mount(root) {
   let tab = TABS[teile[1]] ? teile[1] : teile[1] === 'auswertung' ? 'analysen' : 'uebersicht';   // «Auswertung» gibt es nicht mehr
   const E = getEinst();
   let bereich = M.BEREICHE[E.bereich] ? E.bereich : 'trainer';
-  let anTab = AN[E.anTab] ? E.anTab : 'karte';   // Unter-Tab in «Analysen»          // Tab Spiele
-  const F = {                                                              // Tab Auswertung
+  let anTab = AN[E.anTab] ? E.anTab : 'goalie';   // Unter-Tab in «Analysen» (gemerkt)
+  const F = {                                                              // Auswahl in «Analysen»
     bereich: E.aBereich || 'alle',
     modus: M.MODI[E.modus] ? E.modus : 'meine',
     arten: Array.isArray(E.arten) ? E.arten : Object.keys(M.SPIELARTEN),
@@ -689,7 +689,7 @@ export async function mount(root) {
     else if (anTab === 'duell') anDuell(inhalt, neu);
     else if (anTab === 'kalender') anKalender(inhalt, neu);
     else if (anTab === 'fan') anFan(inhalt, neu);
-    else anKarte(inhalt, neu);
+    else anKarte(inhalt, neu);   // 'karte'
     inhalt.addEventListener('click', e => {
       const b = e.target.closest('[data-sp]');
       if (b && !e.defaultPrevented && !b.closest('.ms-map-info')) oeffneSpiel(D.SP.find(sp => sp.id === b.dataset.sp));
@@ -1079,7 +1079,7 @@ export async function mount(root) {
   }
 
   function anKarte(ziel, neu) {
-    const R = filterLeiste(ziel, neu, { ohneFan: true });
+    const R = filterLeiste(ziel, neu);   // Karte: alle Bereiche inkl. Fan (Hallen als Zuschauer)
     if (!R) return;
     const { aw, spiele } = R;
     if (!hatGeo()) { aw.innerHTML = '<p class="muted pad">Für die Karte zuerst SQL 21 ausführen (Standorte der Hallen).</p>'; return; }
