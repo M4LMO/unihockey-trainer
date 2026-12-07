@@ -249,3 +249,8 @@ li.st-ev { cursor: default; }
 .st-sp-p { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .st-sp-p.null { color: var(--muted); font-weight: 600; }
 .st-sp-pkt small { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+
+/* Goalie-Karte antippen → Spiele */
+.st-klick-karte { cursor: pointer; }
+.st-klick-karte:hover { box-shadow: 0 0 0 2px var(--line), var(--shadow); }
+.st-g-kopf .st-pfeil { margin-left: auto; color: var(--muted); font-size: 1.2rem; }

@@ -285,8 +285,8 @@ export async function mount(root) {
       ziel.innerHTML = reihen.length ? `
         <ul class="st-goalies">${reihen.map(({ id, g }) => {
           const gaa = g.sek ? g.gt * 3600 / g.sek : 0;
-          return `<li class="st-karte">
-            <div class="st-g-kopf"><span class="st-g-nr">${kNr(id) ?? '🥅'}</span><strong>${esc(kName(id))}</strong></div>
+          return `<li class="st-karte st-klick-karte" data-id="${id}" title="Spiele anzeigen">
+            <div class="st-g-kopf"><span class="st-g-nr">${kNr(id) ?? '🥅'}</span><strong>${esc(kName(id))}</strong><span class="st-pfeil">›</span></div>
             <div class="st-kpis">
               <div><b>${g.sp}</b><small>Spiele</small></div>
               <div><b>${Math.round(g.sek / 60)}'</b><small>Spielzeit</small></div>
@@ -294,8 +294,41 @@ export async function mount(root) {
               <div><b>${gaa.toFixed(2)}</b><small>Gegentore / 60'</small></div>
             </div></li>`;
         }).join('')}</ul>
-        <p class="muted klein st-fuss">Spielzeit aus Start-Goalie und Goalie-Wechseln. Leeres Tor zählt für niemanden.</p>`
+        <p class="muted klein st-fuss">Spielzeit aus Start-Goalie und Goalie-Wechseln. Leeres Tor zählt für niemanden. Goalie antippen für die einzelnen Spiele.</p>`
         : '<p class="muted pad leer">Noch keine Goalie-Einsätze erfasst.<br>In der Aufstellung eines Matches Goalies markieren.</p>';
+      ziel.querySelector('.st-goalies')?.addEventListener('click', e => {
+        const k = e.target.closest('[data-id]'); if (k) goalieDialog(k.dataset.id, matches);
+      });
+    }
+
+    // ---- Spiele eines Goalies (aus dem Register Goalies) --------
+    function goalieDialog(id, matches) {
+      const { spiele, bank } = L.goalieSpiele(matches, id);
+      const sek = spiele.reduce((a, x) => a + x.sek, 0), gt = spiele.reduce((a, x) => a + x.gt, 0);
+      const min = s => `${Math.round(s / 60)}'`;
+      oeffneDialog(`
+        <h2>🥅 ${kLabel(id)}</h2>
+        <p class="muted klein">${esc(L.wbText(wb))} · ${plural(spiele.length, 'Spiel', 'Spiele')} · ${min(sek)} · ${plural(gt, 'Gegentor', 'Gegentore')} · <b>${sek ? (gt * 3600 / sek).toFixed(2) : '–'} GT/60'</b>${bank ? ` · + ${bank}× auf der Bank` : ''}</p>
+        ${spiele.length ? `<ul class="st-sp-liste">${spiele.map(x => {
+          const r = ergebnis(x.m);
+          const info = [
+            x.start ? (x.aus.length ? `Start, ausgewechselt ${x.aus.map(L.zeitText).join(', ')}` : 'Start') : `eingewechselt ${x.ein.map(L.zeitText).join(', ')}${x.aus.length ? `, ausgewechselt ${x.aus.map(L.zeitText).join(', ')}` : ''}`,
+            x.gtBp ? `davon ${x.gtBp} in Unterzahl` : null,
+            x.pen ? `🎯 Penaltys ${x.pen.gehalten}/${x.pen.v} ohne Tor` : null,
+          ].filter(Boolean).join(' · ');
+          return `<li><a href="#/statistik/m/${x.m.id}" class="st-sp-z">
+            <span class="nr st-erg ${r || 'leer'}">${r ? r.toUpperCase() : '–'}</span>
+            <span class="st-sp-info"><strong>${esc(x.m.titel || 'Match')}</strong>
+              <small class="muted">${resText(x.m) ? `<b class="st-res">${esc(resText(x.m))}</b> · ` : ''}${esc(datumText(x.m.datum, false))}</small>
+              <small class="muted">${esc(info)}</small></span>
+            <span class="st-sp-pkt"><b class="st-sp-p">${x.gt}</b><small>GT · ${min(x.sek)}</small></span>
+          </a></li>`;
+        }).join('')}</ul>` : '<p class="muted pad leer">Keine Einsätze in dieser Auswahl.</p>'}
+        <p class="muted klein">Rechts: Gegentore (GT) und Spielzeit. Spiel antippen → Match. Penaltys zählen nicht als Gegentore.</p>
+        <div class="dlg-actions"><button class="btn ghost btn-zu">Schliessen</button></div>`, d => {
+        d.querySelector('.btn-zu').onclick = schliesse;
+        d.querySelector('.st-sp-liste')?.addEventListener('click', e => { if (e.target.closest('a')) schliesse(); });
+      });
     }
 
     // ---- Team -------------------------------------------------

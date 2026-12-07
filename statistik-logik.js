@@ -482,3 +482,36 @@ export function spielerSpiele(matches, kaderId) {
   }
   return out;
 }
+
+// ---- Spiele eines Goalies (Register Goalies antippen) ----------
+// matches: neueste zuerst. Rückgabe: { spiele: [{m, sek, gt, gtBp, start, ein: [sek], aus: [sek], pen: {v, gehalten}|null}], bank }
+// Nur Spiele mit Einsatz (Spielzeit > 0). bank = im Aufgebot als Goalie, aber nicht gespielt.
+export function goalieSpiele(matches, kaderId) {
+  const spiele = []; let bank = 0;
+  for (const m of matches) {
+    const auf = m.match_aufstellung || [], ev = m.match_ereignisse || [];
+    const imAufgebot = auf.some(a => a.kader_id === kaderId && a.goalie);
+    const goalies = auf.filter(a => a.goalie);
+    const startId = (goalies.find(a => a.start) || goalies[0])?.kader_id ?? null;
+    const ende = Math.max(spielSek(m), ...ev.map(e => e.zeit));
+    const { sit } = zeitleiste(ev);
+    let drin = startId, seit = 0, sek = 0, gt = 0, gtBp = 0;
+    const ein = [], aus = [];
+    for (const e of [...ev].sort((a, b) => a.zeit - b.zeit || rang(a) - rang(b))) {
+      if (e.art === 'goalie') {
+        const neu = e.kader_id || null;
+        if (drin === kaderId && neu !== kaderId) { sek += e.zeit - seit; aus.push(e.zeit); }
+        if (neu === kaderId && drin !== kaderId) ein.push(e.zeit);
+        if (neu === kaderId || drin === kaderId) seit = e.zeit;
+        drin = neu;
+      }
+      if (e.art === 'gegentor' && drin === kaderId) { gt++; if (sit.get(e.id) === 'bp') gtBp++; }
+    }
+    if (drin === kaderId) sek += ende - seit;
+    if (!sek) { if (imAufgebot) bank++; continue; }
+    const pens = penaltysVon(m).filter(p => p.team === 'gegner');
+    const pen = pens.length && penaltyGoalie(m) === kaderId ? { v: pens.length, gehalten: pens.filter(p => !p.tor).length } : null;
+    spiele.push({ m, sek, gt, gtBp, start: startId === kaderId, ein, aus, pen });
+  }
+  return { spiele, bank };
+}
