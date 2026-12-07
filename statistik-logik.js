@@ -461,3 +461,24 @@ export function penaltyStatistik(matches) {
   }
   return R;
 }
+
+// ---- Spiele einer Person (Skorerliste antippen) -----------------
+// matches: neueste zuerst. Rückgabe: [{m, dabei, nummer, t, a, p, ppT, pim}] – nur Spiele, in denen die Person
+// in der Aufstellung stand oder einen Skorerpunkt/eine Strafe hat. Penaltyschiessen zählt nicht.
+export function spielerSpiele(matches, kaderId) {
+  const out = [];
+  for (const m of matches) {
+    const auf = (m.match_aufstellung || []).find(a => a.kader_id === kaderId);
+    const ev = m.match_ereignisse || [];
+    const { sit } = zeitleiste(ev);
+    let t = 0, a = 0, ppT = 0, pim = 0;
+    for (const e of ev) {
+      if (e.art === 'tor' && e.kader_id === kaderId) { t++; if (sit.get(e.id) === 'pp') ppT++; }
+      if (e.art === 'tor' && e.assist_id === kaderId) a++;
+      if (e.art === 'strafe' && e.kader_id === kaderId) pim += strafMinuten(e.minuten);
+    }
+    if (!auf && !t && !a && !pim) continue;
+    out.push({ m, dabei: !!auf, nummer: auf?.nummer ?? null, t, a, p: t + a, ppT, pim });
+  }
+  return out;
+}

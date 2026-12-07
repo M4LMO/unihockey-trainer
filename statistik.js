@@ -231,7 +231,7 @@ export async function mount(root) {
         ziel.querySelector('.st-tabelle').innerHTML = reihen.length ? `
           <table class="st-tab">
             <thead><tr><th class="li">Spieler:in</th>${th('sp', 'Sp', 'Spiele')}${th('t', 'T', 'Tore')}${th('a', 'A', 'Assists')}${th('p', 'P', 'Punkte')}${th('pm', '+/−', 'Plus/Minus')}</tr></thead>
-            <tbody>${reihen.map(x => `<tr class="${x.k.aktiv ? '' : 'st-inaktiv'}">
+            <tbody>${reihen.map(x => `<tr class="st-klick ${x.k.aktiv ? '' : 'st-inaktiv'}" data-id="${x.k.id}" title="Spiele anzeigen">
               <td class="li"><span class="st-name">${kLabel(x.k.id)}</span><span class="st-bar"><i style="width:${Math.round(100 * x.p / max)}%"></i></span></td>
               <td>${x.s.sp}</td><td>${x.s.t}${x.s.ppT ? `<small title="davon im Powerplay">${x.s.ppT}pp</small>` : ''}</td><td>${x.s.a}</td>
               <td class="fett">${x.p}</td>
@@ -242,12 +242,39 @@ export async function mount(root) {
           const t = e.target.closest('th[data-s]'); if (!t) return;
           sort = t.dataset.s; zeigeTabelle();
         });
+        ziel.querySelector('tbody')?.addEventListener('click', e => {
+          const tr = e.target.closest('tr[data-id]'); if (tr) spielerDialog(tr.dataset.id, matches);
+        });
       };
       ziel.innerHTML = `
-        <p class="summary muted">${plural(matches.length, 'Match', 'Matches')} · Spalte antippen zum Sortieren</p>
+        <p class="summary muted">${plural(matches.length, 'Match', 'Matches')} · Spalte antippen zum Sortieren · Name antippen für die einzelnen Spiele</p>
         <div class="st-tabelle"></div>
         <p class="muted klein st-fuss">+/− zählt nur Tore mit erfasster Linie (${pmErfasst} von ${pmTotal}). Wie im Eishockey: Powerplay-Tore geben kein +, Gegentore in Unterzahl kein −.</p>`;
       zeigeTabelle();
+    }
+
+    // ---- Spiele einer Person (aus der Skorerliste) ------------
+    function spielerDialog(id, matches) {
+      const liste = L.spielerSpiele(matches, id);
+      const sum = liste.reduce((s, x) => ({ sp: s.sp + (x.dabei ? 1 : 0), t: s.t + x.t, a: s.a + x.a }), { sp: 0, t: 0, a: 0 });
+      const punkte = x => x.p ? `<b class="st-sp-p">${x.p}</b><small>${[x.t && `${x.t} T`, x.a && `${x.a} A`].filter(Boolean).join(' · ')}${x.ppT ? ` · ${x.ppT} PP` : ''}</small>` : '<b class="st-sp-p null">–</b>';
+      oeffneDialog(`
+        <h2>${kLabel(id)}</h2>
+        <p class="muted klein">${esc(L.wbText(wb))} · ${plural(sum.sp, 'Spiel', 'Spiele')} · ${sum.t} T · ${sum.a} A · <b>${sum.t + sum.a} P</b></p>
+        ${liste.length ? `<ul class="st-sp-liste">${liste.map(x => {
+          const r = ergebnis(x.m);
+          return `<li><a href="#/statistik/m/${x.m.id}" class="st-sp-z ${x.dabei ? '' : 'st-inaktiv'}">
+            <span class="nr st-erg ${r || 'leer'}">${r ? r.toUpperCase() : '–'}</span>
+            <span class="st-sp-info"><strong>${esc(x.m.titel || 'Match')}</strong>
+              <small class="muted">${resText(x.m) ? `<b class="st-res">${esc(resText(x.m))}</b> · ` : ''}${esc(datumText(x.m.datum, false))}${x.nummer != null && x.nummer !== kNr(id) ? ` · #${x.nummer}` : ''}${x.dabei ? '' : ' · nicht in der Aufstellung'}${x.pim ? ` · ${x.pim}' Strafe` : ''}</small></span>
+            <span class="st-sp-pkt">${punkte(x)}</span>
+          </a></li>`;
+        }).join('')}</ul>` : '<p class="muted pad leer">Keine Spiele in dieser Auswahl.</p>'}
+        <p class="muted klein">Spiel antippen → Match. Penaltyschiessen zählt nicht.</p>
+        <div class="dlg-actions"><button class="btn ghost btn-zu">Schliessen</button></div>`, d => {
+        d.querySelector('.btn-zu').onclick = schliesse;
+        d.querySelector('.st-sp-liste')?.addEventListener('click', e => { if (e.target.closest('a')) schliesse(); });
+      });
     }
 
     // ---- Goalies ----------------------------------------------
