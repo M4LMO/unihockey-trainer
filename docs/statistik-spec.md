@@ -51,7 +51,7 @@ Match-Statistik aus der Swiss-Unihockey-App erfassen (Screenshots → Claude lie
 - Swiss-Unihockey-App: Match facts zeigt Tore (Zeit, Schütz:in, Assist) und Spielabschnitte; Lineup zeigt Linien + Kaderliste (Nr, Name, Position).
 
 ## Ansichten
-- Übersicht: «← Team» (fix) + Saison des Teams wie Kader; Tabs **Matches** (S/U/N, Resultat, Statistik-Status), **Skorer** (Sp, T, A, P, +/−, sortierbar; Strafminuten seit 16.11. nur im Register Strafen), **Goalies** (Spiele, Spielzeit, Gegentore, GT/60'), **Team** (Bilanz, PP/BP-Quote, Strafminuten, Tore pro Abschnitt), **Strafen** (siehe unten).
+- Übersicht: «← Team» (fix) + Saison des Teams wie Kader; Tabs **Matches** (S/U/N, Resultat, Statistik-Status), **Skorer** (Sp, T, A, P, +/−, sortierbar; Strafminuten seit 16.11. nur im Register Strafen; Zeile antippen → Fenster mit allen Spielen der Person: Resultat, T/A/P, PP-Tore, Strafminuten, antippen → Match; gilt für die gewählten Wettbewerbe, `spielerSpiele` in `statistik-logik.js`), **Goalies** (Spiele, Spielzeit, Gegentore, GT/60'), **Team** (Bilanz, PP/BP-Quote, Strafminuten, Tore pro Abschnitt), **Strafen** (siehe unten).
 
 ## Wettbewerb-Auswahl (16.11.2026, Wunsch Marc)
 - Unter den Tabs: **Alle** · **Meisterschaft** · **Cup** · **Testspiele**. Mehrere gleichzeitig wählbar (Knöpfe ein/aus, ✓), «Alle» wählt alle drei (sind schon alle an: alles ab). Auswahl darf leer sein → Hinweis «Kein Wettbewerb ausgewählt» (Matchliste bleibt sichtbar). Standard: nur Meisterschaft. Alle Zahlen (Skorer, Goalies, Team, Strafen) zählen **nur die gewählten Wettbewerbe**. Match ohne Wettbewerb-Angabe = Meisterschaft.
